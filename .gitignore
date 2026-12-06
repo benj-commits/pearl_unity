@@ -1,0 +1,42 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+!.env.local.example
+**/.env.local
+**/service-role*
+*.pem
+*.key
+
+# Flutter/Dart
+.dart_tool/
+.packages
+.pub-cache/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+coverage/
+
+# Node
+node_modules/
+.next/
+out/
+dist/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Generated platform folders (recreate with `flutter create`) - remove these lines if you want to commit them
+apps/pearl_mobile/android/local.properties
+apps/pearl_mobile/ios/Pods/
+apps/pearl_mobile/macos/Pods/
+*.iml
+.env.local
+# Firebase client config (commit only if your policy allows)
+# apps/pearl_mobile/android/app/google-services.json

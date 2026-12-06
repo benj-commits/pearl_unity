@@ -1,0 +1,87 @@
+# Deployment guide
+
+Two things get deployed from this one repository:
+
+1. **Flutter web app** → GitHub Pages (static files, automated by GitHub Actions)
+2. **Admin website** → Vercel (Next.js needs a server runtime for its login middleware and server actions, so it **cannot** run on GitHub Pages)
+
+Both read the same Supabase project. Use a development project first.
+
+---
+
+## 0. Push the code to GitHub
+
+```bash
+cd pearl-unity
+git init
+git add .
+git commit -m "Pearl Unity: clean monorepo (M1-M13 consolidated)"
+git branch -M main
+git remote add origin https://github.com/YOUR_USERNAME/pearl-unity.git
+git push -u origin main
+```
+
+Tip: run `npm install` once inside `apps/pearl_admin` and commit the generated `package-lock.json`, and run `flutter pub get` inside `apps/pearl_mobile` and commit `pubspec.lock`, so builds are repeatable.
+
+## 1. Supabase (backend)
+
+1. Create a Supabase project.
+2. Apply `supabase/migrations/0001` … `0012` **in order** (SQL editor or `supabase db push`).
+3. Grant yourself admin access (SQL editor, as project owner):
+   ```sql
+   insert into public.admin_roles (user_id, role)
+   values ('YOUR_AUTH_USER_UUID', 'owner');
+   ```
+4. Authentication → URL Configuration:
+   - Site URL: your Flutter web URL (step 2).
+   - Redirect URLs: add the Flutter web URL and your Vercel admin URL (step 3).
+5. Copy the **Project URL** and the **anon / publishable key**. Do **not** use the service-role key anywhere below.
+
+## 2. Flutter web → GitHub Pages
+
+1. GitHub repo → **Settings → Secrets and variables → Actions → New repository secret**:
+   - `SUPABASE_URL`
+   - `SUPABASE_ANON_KEY`
+2. **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+3. Push to `main` (or run **Actions → Deploy Flutter web to GitHub Pages → Run workflow**).
+4. Your app appears at `https://YOUR_USERNAME.github.io/pearl-unity/`.
+
+The workflow generates the web runner with `flutter create --platforms=web .` (it never overwrites `lib/` or `pubspec.yaml`), builds with `--base-href /<repo-name>/`, and adds a `404.html` fallback.
+
+Run it locally instead:
+```bash
+cd apps/pearl_mobile
+flutter create --platforms=web .
+flutter run -d chrome --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...
+```
+
+**Web limitations to expect**
+- Push notifications (Firebase) are skipped on web by design.
+- The code was written mobile-first and has never been compiled. Voice-note recording, file picking and secure storage may need web-specific fixes on first build. Run `flutter analyze` and `flutter build web` and fix what they report.
+
+## 3. Admin website → Vercel
+
+1. Go to vercel.com → **Add New → Project** → import the GitHub repo.
+2. **Root Directory:** `apps/pearl_admin` (Framework preset: Next.js is auto-detected).
+3. Environment variables:
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+4. Deploy. Add the resulting `https://….vercel.app` URL to Supabase redirect URLs (step 1.4).
+5. Sign in with the user you added to `admin_roles`.
+
+## 4. Android / iOS app
+
+```bash
+cd apps/pearl_mobile
+flutter create --platforms=android,ios .
+flutter build apk --release --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...
+```
+Push notifications additionally need Firebase configuration and the Edge Function. See the "Background push notifications" section in [SETUP.md](SETUP.md).
+
+## Checklist before real users
+
+- [ ] `flutter analyze` and `flutter test` pass
+- [ ] `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` pass in `apps/pearl_admin`
+- [ ] `supabase test db` passes on a disposable project
+- [ ] Email confirmation + SMTP configured in Supabase Auth
+- [ ] Admin MFA plan in place (not yet implemented)

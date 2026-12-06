@@ -1,0 +1,593 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:http/http.dart' show ClientException;
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'account_scoped_outbox_store.dart';
+import '../../../core/session/auth_session_claim.dart';
+
+class MessagingRepository {
+  MessagingRepository(this._client, {AccountScopedOutboxStore? outboxStore})
+      : _outboxStore = outboxStore ??
+            AccountScopedOutboxStore(SecureOutboxKeyValueStorage());
+
+  final SupabaseClient _client;
+  final AccountScopedOutboxStore _outboxStore;
+
+  String get currentUserId {
+    final id = _client.auth.currentUser?.id;
+    if (id == null) throw const AuthException('Sign in to use messaging.');
+    return id;
+  }
+
+  Future<List<Map<String, dynamic>>> loadConversations() async {
+    final rows = await _client
+        .from('conversation_members')
+        .select('conversation_id, conversations(id, kind, title, description, created_at)')
+        .eq('user_id', currentUserId)
+        .order('joined_at', ascending: false);
+    return rows.map((row) {
+      final conversation = row['conversations'];
+      return conversation is Map<String, dynamic>
+          ? conversation
+          : <String, dynamic>{};
+    }).where((row) => row.isNotEmpty).toList();
+  }
+
+  Future<List<Map<String, dynamic>>> searchPeople(String query) async {
+    final cleaned = query.trim();
+    if (cleaned.length < 2) return [];
+    final rows = await _client.from('profiles')
+        .select('id, username, display_name, avatar_path')
+        .neq('id', currentUserId)
+        .eq('is_discoverable', true)
+        .ilike('display_name', '%$cleaned%')
+        .limit(20);
+    final blocked = await _client.rpc('list_blocked_users');
+    final blockedIds = (blocked as List).map((row) => row['blocked_id'] as String).toSet();
+    return rows.where((row) => !blockedIds.contains(row['id'] as String)).toList();
+  }
+
+  Future<String> startDirectConversation(String userId) async {
+    final result = await _client.rpc('create_direct_conversation',
+        params: {'target_user_id': userId});
+    return result as String;
+  }
+
+  Future<String> createGroup({
+    required String title,
+    required String description,
+    required List<String> participantIds,
+  }) async {
+    final cleanedTitle = title.trim();
+    final cleanedDescription = description.trim();
+    if (cleanedTitle.length < 2 || cleanedTitle.length > 80) {
+      throw ArgumentError('Group name must be between 2 and 80 characters.');
+    }
+    if (cleanedDescription.length > 500) {
+      throw ArgumentError('Description cannot exceed 500 characters.');
+    }
+    final uniqueIds = participantIds.toSet().where((id) => id != currentUserId).toList();
+    if (uniqueIds.isEmpty) throw ArgumentError('Select at least one other member.');
+    if (uniqueIds.length > 99) throw ArgumentError('A group can have at most 100 members.');
+    final result = await _client.rpc('create_group_conversation', params: {
+      'group_title': cleanedTitle,
+      'group_description': cleanedDescription,
+      'participant_ids': uniqueIds,
+    });
+    return result as String;
+  }
+
+  Future<Map<String, dynamic>> loadConversationHeader(String conversationId) async {
+    return _client.from('conversations')
+        .select('id, kind, title, description, created_by, created_at')
+        .eq('id', conversationId).single();
+  }
+
+  Future<Map<String, dynamic>> loadGroup(String conversationId) async {
+    final conversation = await loadConversationHeader(conversationId);
+    if (conversation['kind'] != 'group') {
+      throw StateError('This conversation is not a group.');
+    }
+    final members = await _client.from('conversation_members')
+        .select('user_id, member_role, joined_at')
+        .eq('conversation_id', conversationId)
+        .order('joined_at');
+    final memberIds = members.map((member) => member['user_id'] as String).toList();
+    final profiles = memberIds.isEmpty
+        ? <Map<String, dynamic>>[]
+        : await _client.from('profiles')
+            .select('id, username, display_name, avatar_path')
+            .inFilter('id', memberIds);
+    final profileById = {for (final profile in profiles) profile['id'] as String: profile};
+    final enrichedMembers = members.map((member) => {
+      ...member,
+      'profiles': profileById[member['user_id']] ?? <String, dynamic>{},
+    }).toList();
+    return {'conversation': conversation, 'members': enrichedMembers};
+  }
+
+
+  Future<Map<String, dynamic>?> loadDirectPeerProfile(String conversationId) async {
+    final members = await _client.from('conversation_members')
+        .select('user_id')
+        .eq('conversation_id', conversationId);
+    final peerIds = members.map((row) => row['user_id'] as String)
+        .where((id) => id != currentUserId).toList();
+    if (peerIds.length != 1) return null;
+    final profile = await _client.from('profiles')
+        .select('id, username, display_name')
+        .eq('id', peerIds.single).maybeSingle();
+    return profile ?? {'id': peerIds.single, 'display_name': 'Pearl Unity user'};
+  }
+
+
+  Future<List<Map<String, dynamic>>> loadNotifications({int limit = 50}) async {
+    final rows = await _client.from('notifications')
+        .select('id, actor_id, conversation_id, notification_type, title, body, created_at, read_at')
+        .order('created_at', ascending: false).limit(limit);
+    return rows;
+  }
+
+  Stream<List<Map<String, dynamic>>> watchNotifications() {
+    return _client.from('notifications').stream(primaryKey: ['id'])
+        .order('created_at', ascending: false);
+  }
+
+  Future<int> loadUnreadNotificationCount() async {
+    final rows = await _client.from('notifications').select('id').isFilter('read_at', null);
+    return rows.length;
+  }
+
+  Future<void> markNotificationRead(String id) async {
+    await _client.rpc('mark_notification_read', params: {'target_notification_id': id});
+  }
+
+  Future<void> markAllNotificationsRead() async {
+    await _client.rpc('mark_all_notifications_read');
+  }
+
+  Future<Map<String, dynamic>> loadNotificationPreferences() async {
+    final row = await _client.from('notification_preferences')
+        .select('messages_enabled, group_messages_enabled')
+        .eq('user_id', currentUserId).maybeSingle();
+    return row ?? {'messages_enabled': true, 'group_messages_enabled': true};
+  }
+
+  Future<void> saveNotificationPreferences({
+    required bool messagesEnabled,
+    required bool groupMessagesEnabled,
+  }) async {
+    await _client.from('notification_preferences').upsert({
+      'user_id': currentUserId,
+      'messages_enabled': messagesEnabled,
+      'group_messages_enabled': groupMessagesEnabled,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+  }
+
+  Future<void> setPresence(bool online) async {
+    await _client.rpc('set_my_presence', params: {'online': online});
+  }
+
+  Future<Map<String, dynamic>?> loadPresence(String userId) async {
+    return _client.from('user_presence_status')
+        .select('is_online, last_seen_at').eq('user_id', userId).maybeSingle();
+  }
+
+  Future<void> blockUser(String userId) async {
+    await _client.rpc('block_user', params: {'target_user_id': userId});
+  }
+
+  Future<void> unblockUser(String userId) async {
+    await _client.rpc('unblock_user', params: {'target_user_id': userId});
+  }
+
+  Future<List<Map<String, dynamic>>> loadBlockedUsers() async {
+    final rows = await _client.rpc('list_blocked_users');
+    return (rows as List).cast<Map<String, dynamic>>();
+  }
+
+  Future<void> submitReport({
+    required String targetType,
+    required String targetId,
+    required String reason,
+  }) async {
+    final cleaned = reason.trim();
+    if (!{'profile', 'message', 'community', 'moment'}.contains(targetType)) {
+      throw ArgumentError('Unsupported report target.');
+    }
+    if (cleaned.length < 3 || cleaned.length > 1000) {
+      throw ArgumentError('Please provide a reason between 3 and 1000 characters.');
+    }
+    await _client.from('reports').insert({
+      'reporter_id': currentUserId,
+      'target_type': targetType,
+      'target_id': targetId,
+      'reason': cleaned,
+    });
+  }
+
+  Future<void> addGroupMembers(String conversationId, List<String> userIds) async {
+    final ids = userIds.toSet().where((id) => id != currentUserId).toList();
+    if (ids.isEmpty) throw ArgumentError('Select at least one person.');
+    await _client.rpc('add_group_members', params: {
+      'target_conversation_id': conversationId,
+      'participant_ids': ids,
+    });
+  }
+
+  Future<void> inviteGroupMember(String conversationId, String userId) async {
+    await _client.rpc('invite_group_member', params: {
+      'target_conversation_id': conversationId,
+      'target_user_id': userId,
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> loadPendingGroupInvitations() async {
+    final rows = await _client.from('group_invitations')
+        .select('id, conversation_id, invited_by, created_at, expires_at, conversations(title)')
+        .eq('invited_user_id', currentUserId)
+        .eq('status', 'pending')
+        .gt('expires_at', DateTime.now().toUtc().toIso8601String())
+        .order('created_at', ascending: false);
+    return rows;
+  }
+
+  Future<void> respondToGroupInvitation(String invitationId, {required bool accept}) async {
+    await _client.rpc('respond_group_invitation', params: {
+      'target_invitation_id': invitationId,
+      'accept_invitation': accept,
+    });
+  }
+
+  Future<void> transferGroupOwnership(String conversationId, String newOwnerUserId) async {
+    await _client.rpc('transfer_group_ownership', params: {
+      'target_conversation_id': conversationId,
+      'new_owner_user_id': newOwnerUserId,
+    });
+  }
+
+  Future<void> removeGroupMember(String conversationId, String userId) async {
+    await _client.rpc('remove_group_member', params: {
+      'target_conversation_id': conversationId,
+      'target_user_id': userId,
+    });
+  }
+
+  Future<void> updateGroupDetails({
+    required String conversationId,
+    required String title,
+    required String description,
+  }) async {
+    await _client.rpc('update_group_details', params: {
+      'target_conversation_id': conversationId,
+      'new_title': title.trim(),
+      'new_description': description.trim(),
+    });
+  }
+
+  Future<void> setGroupMemberRole({
+    required String conversationId,
+    required String userId,
+    required String role,
+  }) async {
+    await _client.rpc('set_group_member_role', params: {
+      'target_conversation_id': conversationId,
+      'target_user_id': userId,
+      'new_role': role,
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> loadMessages(String conversationId) async {
+    return _client.from('messages')
+        .select('id, conversation_id, sender_id, body, message_type, attachment_path, attachment_name, attachment_mime_type, attachment_size_bytes, duration_ms, created_at, edited_at, deleted_at')
+        .eq('conversation_id', conversationId)
+        .order('created_at');
+  }
+
+  RealtimeChannel createTypingChannel({
+    required String conversationId,
+    required void Function(String userId, bool typing) onTyping,
+  }) {
+    final channel = _client.channel(
+      'typing:$conversationId',
+      const RealtimeChannelConfig(private: true),
+    );
+    channel.onBroadcast(
+      event: 'typing',
+      callback: (payload) {
+        final userId = payload['user_id'];
+        final typing = payload['typing'];
+        if (userId is String && userId != currentUserId && typing is bool) {
+          onTyping(userId, typing);
+        }
+      },
+    );
+    channel.subscribe();
+    return channel;
+  }
+
+  Future<void> broadcastTyping({
+    required RealtimeChannel channel,
+    required bool typing,
+  }) async {
+    await channel.sendBroadcastMessage(
+      event: 'typing',
+      payload: {'user_id': currentUserId, 'typing': typing},
+    );
+  }
+
+  Stream<List<Map<String, dynamic>>> watchMessages(String conversationId) {
+    return _client.from('messages').stream(primaryKey: ['id'])
+        .eq('conversation_id', conversationId).order('created_at');
+  }
+
+  Stream<List<Map<String, dynamic>>> watchReadReceipts(String conversationId) {
+    return _client.from('message_receipts').stream(primaryKey: ['message_id', 'user_id'])
+        .eq('conversation_id', conversationId);
+  }
+
+  Future<void> markConversationRead(String conversationId) async {
+    await _client.rpc('mark_conversation_read', params: {
+      'target_conversation_id': conversationId,
+    });
+  }
+
+  Future<void> editMessage({required String messageId, required String body}) async {
+    final cleaned = body.trim();
+    if (cleaned.isEmpty || cleaned.length > 10000) {
+      throw ArgumentError('Message must contain between 1 and 10000 characters.');
+    }
+    await _client.rpc('edit_own_message', params: {
+      'target_message_id': messageId,
+      'replacement_body': cleaned,
+    });
+  }
+
+  Future<void> deleteMessage(String messageId) async {
+    await _client.rpc('delete_own_message', params: {
+      'target_message_id': messageId,
+    });
+  }
+
+  bool _isCurrentAccount(String userId, String authSessionId) =>
+      _client.auth.currentUser?.id == userId &&
+      authSessionIdFromSession(_client.auth.currentSession) == authSessionId;
+
+  String get currentAuthSessionId {
+    final id = authSessionIdFromSession(_client.auth.currentSession);
+    if (id == null) throw const AuthException('A valid sign-in session is required.');
+    return id;
+  }
+
+  List<Map<String, dynamic>> _decodeOutbox(String raw) {
+    final decoded = jsonDecode(raw);
+    if (decoded is! List) throw const FormatException('Outbox root is not a list.');
+    return decoded.map((item) {
+      if (item is! Map) throw const FormatException('Outbox item is not an object.');
+      return Map<String, dynamic>.from(item);
+    }).toList();
+  }
+
+  Future<List<Map<String, dynamic>>> loadPendingMessages(String conversationId) async {
+    final userId = currentUserId;
+    final sessionId = currentAuthSessionId;
+    final raw = await _outboxStore.readForUser(userId);
+    if (!_isCurrentAccount(userId, sessionId)) {
+      throw StateError('The signed-in account or session changed while loading its offline queue.');
+    }
+    if (raw == null) return [];
+    final items = _decodeOutbox(raw);
+    return items.where((item) => item['conversation_id'] == conversationId).toList();
+  }
+
+  Future<int> pendingMessageCount() async {
+    final userId = currentUserId;
+    final sessionId = currentAuthSessionId;
+    final raw = await _outboxStore.readForUser(userId);
+    if (!_isCurrentAccount(userId, sessionId)) {
+      throw StateError('The signed-in account or session changed while reading its offline queue.');
+    }
+    if (raw == null) return 0;
+    return _decodeOutbox(raw).length;
+  }
+
+  Future<void> _saveOutboxFor(String userId, List<Map<String, dynamic>> items) async {
+    await _outboxStore.writeForUser(userId, jsonEncode(items));
+  }
+
+  Future<void> _queueMessage(
+    String userId,
+    String authSessionId,
+    String conversationId,
+    String body,
+    String clientId,
+  ) async {
+    if (!_isCurrentAccount(userId, authSessionId)) {
+      throw StateError('Account changed; the message was not queued under another account.');
+    }
+    final raw = await _outboxStore.readForUser(userId);
+    if (!_isCurrentAccount(userId, authSessionId)) {
+      throw StateError('Account or session changed while queueing; the message was not saved.');
+    }
+    final items = raw == null ? <Map<String, dynamic>>[] : _decodeOutbox(raw);
+    if (items.any((item) => item['client_message_id'] == clientId)) return;
+    if (items.length >= 500) {
+      throw StateError('Your offline message queue is full. Connect to the internet to send pending messages.');
+    }
+    items.add({
+      'client_message_id': clientId,
+      'conversation_id': conversationId,
+      'sender_id': userId,
+      'body': body,
+      'message_type': 'text',
+      'queued_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    if (!_isCurrentAccount(userId, authSessionId)) {
+      throw StateError('Account or session changed before the message could be saved.');
+    }
+    await _saveOutboxFor(userId, items);
+  }
+
+  Future<void> flushPendingMessages({String? conversationId}) async {
+    final userId = currentUserId;
+    final sessionId = currentAuthSessionId;
+    final raw = await _outboxStore.readForUser(userId);
+    if (raw == null) return;
+    if (!_isCurrentAccount(userId, sessionId)) {
+      throw StateError('The signed-in account or session changed while opening the offline queue.');
+    }
+    final items = _decodeOutbox(raw);
+    final remaining = <Map<String, dynamic>>[];
+
+    for (var index = 0; index < items.length; index++) {
+      final item = items[index];
+      if (conversationId != null && item['conversation_id'] != conversationId) {
+        remaining.add(item);
+        continue;
+      }
+      if (!_isCurrentAccount(userId, sessionId)) {
+        remaining.addAll(items.skip(index));
+        break;
+      }
+      try {
+        await _client.from('messages').insert({
+          'id': item['client_message_id'],
+          'conversation_id': item['conversation_id'],
+          'sender_id': userId,
+          'body': item['body'],
+          'message_type': 'text',
+        });
+      } on SocketException {
+        remaining.addAll(items.skip(index));
+        break;
+      } on ClientException {
+        remaining.addAll(items.skip(index));
+        break;
+      } on TimeoutException {
+        remaining.addAll(items.skip(index));
+        break;
+      } on PostgrestException {
+        // Do not retry an authorization failure using a different account.
+        // The lookup is performed only if the original account is still active.
+        if (!_isCurrentAccount(userId, sessionId)) {
+          remaining.addAll(items.skip(index));
+          break;
+        }
+        final existing = await _client.from('messages').select('id')
+            .eq('id', item['client_message_id']).maybeSingle();
+        if (existing == null) {
+          remaining.addAll(items.skip(index));
+          break;
+        }
+      }
+    }
+
+    // Always write back to the captured account's key, never the new account's key.
+    await _saveOutboxFor(userId, remaining);
+  }
+
+  Future<void> sendMessage({required String conversationId, required String body}) async {
+    final text = body.trim();
+    if (text.isEmpty) return;
+    if (text.length > 10000) throw ArgumentError('Message is too long.');
+    final userId = currentUserId;
+    final sessionId = currentAuthSessionId;
+    if (!_isCurrentAccount(userId, sessionId)) {
+      throw StateError('The signed-in account or session changed before sending.');
+    }
+    final clientId = _newClientMessageId();
+    try {
+      await _client.from('messages').insert({
+        'id': clientId,
+        'conversation_id': conversationId,
+        'sender_id': userId,
+        'body': text,
+        'message_type': 'text',
+      });
+    } on SocketException {
+      await _queueMessage(userId, sessionId, conversationId, text, clientId);
+    } on ClientException {
+      await _queueMessage(userId, sessionId, conversationId, text, clientId);
+    } on TimeoutException {
+      await _queueMessage(userId, sessionId, conversationId, text, clientId);
+    }
+  }
+
+  String _newClientMessageId() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    return '${hex.substring(0,8)}-${hex.substring(8,12)}-${hex.substring(12,16)}-${hex.substring(16,20)}-${hex.substring(20)}';
+  }
+
+  Future<void> sendAttachment({
+    required String conversationId,
+    required Uint8List bytes,
+    required String fileName,
+    required String contentType,
+    required String messageType,
+    int? durationMs,
+  }) async {
+    if (bytes.isEmpty) throw ArgumentError('The selected file is empty.');
+    if (bytes.length > 15 * 1024 * 1024) {
+      throw ArgumentError('Files must be 15 MB or smaller.');
+    }
+    if (!{'image', 'file', 'voice'}.contains(messageType)) {
+      throw ArgumentError('Unsupported attachment type.');
+    }
+    if (messageType == 'voice' && (durationMs == null || durationMs < 1 || durationMs > 300000)) {
+      throw ArgumentError('Voice notes must be between 1 second and 5 minutes.');
+    }
+
+    final userId = currentUserId;
+    final sessionId = currentAuthSessionId;
+    if (!_isCurrentAccount(userId, sessionId)) {
+      throw StateError('The signed-in account or session changed before upload.');
+    }
+    final extension = fileName.contains('.') ? fileName.split('.').last.toLowerCase() : 'bin';
+    final safeExtension = RegExp(r'^[a-z0-9]{1,8}$').hasMatch(extension) ? extension : 'bin';
+    final nonce = Random.secure().nextInt(1 << 32).toRadixString(16);
+    final storedName = '${DateTime.now().microsecondsSinceEpoch}-$nonce.$safeExtension';
+    final path = '$conversationId/$userId/$storedName';
+
+    await _client.storage.from('pearl-message-media').uploadBinary(
+      path,
+      bytes,
+      fileOptions: FileOptions(contentType: contentType, upsert: false),
+    );
+
+    try {
+      if (!_isCurrentAccount(userId, sessionId)) {
+        throw StateError('The signed-in account or session changed during upload.');
+      }
+      await _client.from('messages').insert({
+        'conversation_id': conversationId,
+        'sender_id': userId,
+        'body': messageType == 'voice' ? 'Voice message' : fileName,
+        'message_type': messageType,
+        'attachment_path': path,
+        'attachment_name': fileName,
+        'attachment_mime_type': contentType,
+        'attachment_size_bytes': bytes.length,
+        'duration_ms': durationMs,
+      });
+    } catch (_) {
+      // The private object may remain orphaned if the message insert fails.
+      // Clients intentionally have no Storage delete policy; clean-up belongs
+      // in a trusted server-side retention job rather than a client delete.
+      rethrow;
+    }
+  }
+
+  Future<String> createAttachmentUrl(String path) {
+    return _client.storage.from('pearl-message-media').createSignedUrl(path, 300);
+  }
+}

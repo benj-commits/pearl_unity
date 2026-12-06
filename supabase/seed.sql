@@ -1,0 +1,2 @@
+-- Optional local-only seed data goes here.
+-- Never seed real users, production identifiers or credentials.

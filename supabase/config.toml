@@ -1,0 +1,3 @@
+[functions.push-notification]
+# Database Webhooks authenticate with a dedicated shared header secret.
+verify_jwt = false
