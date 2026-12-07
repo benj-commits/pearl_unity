@@ -71,11 +71,25 @@ flutter run -d chrome --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON
 
 ## 4. Android / iOS app
 
+### Download an Android APK with GitHub Actions
+
+1. In GitHub, open **Settings → Secrets and variables → Actions** and add repository secrets:
+   - `SUPABASE_URL`: your Supabase project URL (for example, `https://YOUR_PROJECT.supabase.co`).
+   - `SUPABASE_ANON_KEY`: your project's public anon/publishable key.
+2. Push a change under `apps/pearl_mobile/` to `main`, or run **Actions → Build Android APK → Run workflow**.
+3. Open the completed workflow run, then download the `pearl-unity-android-apk` artifact.
+
+The workflow generates the Android runner and embeds these values with Flutter `--dart-define`; the app reads them through `AppConfig`. The generated Android application ID is `com.pearlunity.pearl_mobile`. Choose an application ID you control before distributing store releases.
+
+The anon/publishable key is public client configuration and can be extracted from the APK. Protect data with Supabase RLS and never use a service-role key in the mobile app or workflow. The app can connect only if the project URL/key are valid and the required migrations have been applied. Firebase push notifications require separate Firebase Android configuration; Supabase secrets alone do not enable push. See the "Background push notifications" section in [SETUP.md](SETUP.md).
+
+For a local release build:
 ```bash
 cd apps/pearl_mobile
-flutter create --platforms=android,ios .
-flutter build apk --release --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...
+flutter create --platforms=android --project-name pearl_mobile --org com.pearlunity .
+flutter build apk --release --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co --dart-define=SUPABASE_ANON_KEY=YOUR_PUBLIC_ANON_KEY
 ```
+
 Push notifications additionally need Firebase configuration and the Edge Function. See the "Background push notifications" section in [SETUP.md](SETUP.md).
 
 ## Checklist before real users
