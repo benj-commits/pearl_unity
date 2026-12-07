@@ -56,7 +56,7 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
       }).toList())),
       actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel'))],
     ));
-    if (selected == null) return;
+    if (selected == null || !mounted) return;
     final confirm = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
       title: const Text('Confirm ownership transfer'),
       content: const Text('The selected member becomes the group owner. You will become an admin.'),
