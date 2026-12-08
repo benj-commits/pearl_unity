@@ -76,7 +76,11 @@ final appRouter = GoRouter(
         conversationId: state.pathParameters['id']!,
       ),
     ),
-    GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
+    GoRoute(
+      path: '/login',
+      builder: (context, state) =>
+          LoginScreen(initialEmail: state.uri.queryParameters['email']),
+    ),
     GoRoute(path: '/register', builder: (context, state) => const RegisterScreen()),
     GoRoute(path: '/phone-auth', builder: (context, state) => const PhoneAuthScreen()),
     GoRoute(path: '/device-sessions', builder: (context, state) => const DeviceSessionsScreen()),
