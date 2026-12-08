@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Primary navigation shared by the main Pearl Unity destinations.
 class PearlBottomNavigation extends StatelessWidget {
