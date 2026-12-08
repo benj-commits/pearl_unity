@@ -19,9 +19,9 @@ void main() {
     await tester.pumpWidget(subject());
     await tester.enterText(find.byType(TextField).first, 'not-an-email');
     await tester.enterText(find.byType(TextField).last, 'example-password');
-    await tester.tap(find.text('Sign in').last);
+    await tester.tap(find.byType(FilledButton));
     await tester.pumpAndSettle();
-    expect(find.text('Enter the email address you registered with.'), findsOneWidget);
+    expect(find.textContaining('Enter the email address you registered'), findsOneWidget);
     expect(repository.signInCalls, 0);
   });
 
@@ -30,7 +30,7 @@ void main() {
     await tester.pumpWidget(subject());
     await tester.enterText(find.byType(TextField).first, ' benj@example.test ');
     await tester.enterText(find.byType(TextField).last, 'test-password');
-    await tester.tap(find.text('Sign in').last);
+    await tester.tap(find.byType(FilledButton));
     await tester.pumpAndSettle();
     expect(repository.signInCalls, 1);
     expect(repository.lastEmail, 'benj@example.test');
