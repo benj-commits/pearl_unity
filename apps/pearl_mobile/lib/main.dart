@@ -1,13 +1,13 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
-import 'features/auth/data/auth_repository.dart';
 import 'core/config/app_config.dart';
 import 'core/notifications/push_notification_service.dart';
-import 'core/session/session_registration_state.dart';
 import 'core/session/auth_session_claim.dart';
+import 'core/session/session_registration_state.dart';
+import 'features/auth/data/auth_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,7 +16,7 @@ Future<void> main() async {
   if (config.isConfigured) {
     await Supabase.initialize(
       url: config.supabaseUrl,
-      anonKey: config.supabaseAnonKey,
+      publishableKey: config.supabaseAnonKey,
     );
     if (Supabase.instance.client.auth.currentSession != null) {
       try {
