@@ -1,0 +1,53 @@
+name: Flutter Web Build Test
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - ci/flutter-web-build-test
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Flutter web (no deploy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter stable
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+          cache-key: flutter-stable
+
+      - name: Create web platform files
+        working-directory: apps/pearl_mobile
+        run: flutter create --platforms=web .
+
+      - name: Resolve packages
+        working-directory: apps/pearl_mobile
+        run: flutter pub get
+
+      - name: Build release web (optional public Supabase config)
+        working-directory: apps/pearl_mobile
+        shell: bash
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          set +x
+          dart_defines=()
+          if [[ -n "$SUPABASE_URL" && -n "$SUPABASE_ANON_KEY" ]]; then
+            dart_defines+=("--dart-define=SUPABASE_URL=$SUPABASE_URL")
+            dart_defines+=("--dart-define=SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY")
+          else
+            echo "Optional public Supabase config is incomplete or absent; building without these defines."
+          fi
+          flutter build web --release --base-href /pearl_unity/ "${dart_defines[@]}"
+          test -s build/web/index.html
+          echo "Build artifact validated: apps/pearl_mobile/build/web/index.html"
