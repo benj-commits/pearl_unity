@@ -1,0 +1,910 @@
+diff --git a/apps/pearl_admin/README.md b/apps/pearl_admin/README.md
+index 83bdca0..b2b3899 100644
+--- a/apps/pearl_admin/README.md
++++ b/apps/pearl_admin/README.md
+@@ -2,6 +2,8 @@
+ 
+ Next.js administration website. It shares the Supabase project with Flutter.
+ 
+-This foundation provides sign-in, server-side admin-role gating and read-only dashboard lists. It intentionally does not expose suspend/delete or other sensitive mutations until server-side audit logging, MFA and integration tests are implemented.
++This foundation provides password sign-in, registered web sessions, server-side admin-role gating, and TOTP MFA. Admin routes require Supabase Auth AAL2 before the admin role is queried. First-time sign-in requires authenticator enrollment; later sign-ins require a code from a verified factor. The app does not provide recovery codes or self-service factor reset: keep a separately registered authenticator as backup, and use the project owner's account-recovery process if all factors are lost.
++
++The console remains read-only; it intentionally does not expose suspend/delete or other sensitive mutations until server-side audit logging and integration tests are implemented. The enrollment QR is returned only to the authenticated setup screen; raw TOTP seed material is not rendered as text or logged.
+ 
+ See root README and `docs/SECURITY.md`.
+diff --git a/apps/pearl_admin/src/app/globals.css b/apps/pearl_admin/src/app/globals.css
+index 59f0d7e..7f01bf3 100644
+--- a/apps/pearl_admin/src/app/globals.css
++++ b/apps/pearl_admin/src/app/globals.css
+@@ -94,3 +94,8 @@ tbody tr:hover { background: #fffdf4; }
+ .login-label { display:grid; gap:7px; font-size:12px; font-weight:700; }
+ .login-label .input { margin-top:0; }
+ .login-footnote { color:var(--pearl-muted); font-size:10px; line-height:1.6; }
++
++.mfa-form { display:grid; gap:15px; }
++.mfa-setup { display:grid; gap:15px; }
++.mfa-qr { display:grid; place-items:center; padding:14px; border:1px solid var(--pearl-line); border-radius:14px; background:#fff; }
++.mfa-qr img { display:block; width:min(220px,100%); height:auto; aspect-ratio:1; }
+diff --git a/apps/pearl_admin/src/app/login/actions.ts b/apps/pearl_admin/src/app/login/actions.ts
+index c220a2a..6f79ee5 100644
+--- a/apps/pearl_admin/src/app/login/actions.ts
++++ b/apps/pearl_admin/src/app/login/actions.ts
+@@ -1,5 +1,6 @@
+ "use server";
+ 
++import { randomUUID } from "node:crypto";
+ import { redirect } from "next/navigation";
+ import { createSupabaseServerClient } from "@/lib/supabase/server";
+ 
+@@ -12,5 +13,37 @@ export async function signInAction(formData: FormData) {
+   const { error } = await supabase.auth.signInWithPassword({ email, password });
+   if (error) redirect("/login?error=invalid");
+ 
+-  redirect("/dashboard");
++  // Bind this web session to the authenticated JWT before allowing the MFA flow.
++  // The random key is device metadata, never an authorization credential.
++  const deviceKey = randomUUID();
++  let registrationFailed = false;
++  try {
++    const { error: sessionError } = await supabase.rpc("register_my_device_session", {
++      p_device_key: deviceKey,
++      p_device_label: "Pearl Unity admin web session",
++      p_platform: "web",
++    });
++    registrationFailed = Boolean(sessionError);
++  } catch {
++    registrationFailed = true;
++  }
++
++  if (registrationFailed) {
++    // The registration may have committed even if its response was lost.
++    try {
++      await supabase.rpc("revoke_my_current_device_session", { p_device_key: deviceKey });
++    } catch {
++      // Database access still requires an active, non-revoked registry row.
++    }
++    try {
++      await supabase.auth.signOut();
++    } catch {
++      // Never treat cleanup failure as a successful sign-in.
++    }
++    redirect("/login?error=session");
++  }
++
++  // /mfa chooses challenge vs first-time enrollment using the authenticated
++  // session's current AAL and the server-side factor list. No next URL is accepted.
++  redirect("/mfa");
+ }
+diff --git a/apps/pearl_admin/src/app/login/page.tsx b/apps/pearl_admin/src/app/login/page.tsx
+index 61aff77..465cb59 100644
+--- a/apps/pearl_admin/src/app/login/page.tsx
++++ b/apps/pearl_admin/src/app/login/page.tsx
+@@ -12,11 +12,11 @@ export default async function LoginPage({
+         <div className="login-brand">PEARL <span>UNITY</span></div>
+         <span className="eyebrow">ADMIN CONSOLE</span>
+         <p className="login-subtitle">Sign in to manage the Pearl Unity platform.</p>
+-        {params.error && <p role="alert" style={{ color: "#D92332" }}>Sign-in failed. Check your details.</p>}
++        {params.error && <p role="alert" style={{ color: "#D92332" }}>{params.error === "session" ? "Sign-in succeeded, but the secure session could not be set up. Please try again." : params.error === "auth" ? "Your secure session could not be checked. Sign in again." : "Sign-in failed. Check your details."}</p>}
+         <label className="login-label">Email address<input className="input" name="email" type="email" required autoComplete="username" placeholder="admin@example.com" /></label>
+         <label className="login-label">Password<input className="input" name="password" type="password" required autoComplete="current-password" placeholder="Enter your password" /></label>
+         <button className="button button-accent" type="submit">Sign in</button>
+-        <small className="login-footnote">Admin role is verified on the server after authentication. Production MFA is not yet implemented.</small>
++        <small className="login-footnote">Your secure web session is registered before MFA. Admin role and MFA assurance are checked on the server.</small>
+       </form>
+     </main>
+   );
+diff --git a/apps/pearl_admin/src/lib/auth.ts b/apps/pearl_admin/src/lib/auth.ts
+index 3a4cf93..6d78623 100644
+--- a/apps/pearl_admin/src/lib/auth.ts
++++ b/apps/pearl_admin/src/lib/auth.ts
+@@ -7,6 +7,34 @@ export async function requireAdmin() {
+ 
+   if (error || !user) redirect("/login");
+ 
++  // Enforce MFA before any admin data or role information is queried. Never
++  // infer assurance from a client cookie or a caller-supplied URL parameter.
++  let currentLevel: string | null | undefined;
++  let assuranceFailed = false;
++  try {
++    const { data, error: assuranceError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
++    assuranceFailed = Boolean(assuranceError);
++    currentLevel = data?.currentLevel;
++  } catch {
++    assuranceFailed = true;
++  }
++  if (assuranceFailed) redirect("/login?error=auth");
++  if (currentLevel !== "aal2") redirect("/mfa");
++
++  // AAL2 could have been established by a different factor type. This admin
++  // console explicitly requires at least one verified TOTP factor as well.
++  let hasVerifiedTotp = false;
++  let factorCheckFailed = false;
++  try {
++    const { data: factors, error: factorError } = await supabase.auth.mfa.listFactors();
++    factorCheckFailed = Boolean(factorError);
++    hasVerifiedTotp = Boolean(factors?.totp.some((factor) => factor.status === "verified"));
++  } catch {
++    factorCheckFailed = true;
++  }
++  if (factorCheckFailed) redirect("/login?error=auth");
++  if (!hasVerifiedTotp) redirect("/mfa");
++
+   const { data: role, error: roleError } = await supabase
+     .from("admin_roles")
+     .select("role")
+diff --git a/supabase/README.md b/supabase/README.md
+index 8bfaf6e..16b46e0 100644
+--- a/supabase/README.md
++++ b/supabase/README.md
+@@ -19,6 +19,8 @@ Apply to a disposable development project first. Migration 0004 creates a privat
+ 
+ Run `supabase test db` against the local disposable Supabase database after applying all migrations. The pgTAP suites `tests/messaging_security.test.sql` and `tests/user_safety.test.sql`, and `tests/notifications_presence.test.sql` check non-member isolation, protected receipt writes, membership write restrictions, Storage upload restrictions, receipt visibility, attachment path ownership, blocking, message throttling and audited report review. These tests are regression coverage, not a substitute for a live review of every RLS policy and Storage operation.
+ 
++Migration `0013_admin_aal2_enforcement.sql` requires the signed Supabase Auth `aal=aal2` claim for staff authorization, in addition to the existing live Pearl Unity device-session requirement. It adds no AAL2 gate to ordinary-user helpers. Run `tests/admin_aal2.test.sql` with `supabase test db` after migrations `0001-0013`. Do not apply this migration to a live project until the admin app supports MFA enrollment/challenge and rollout is coordinated; database enforcement intentionally fails closed for staff sessions without AAL2.
++
+ 
+ ## User safety
+ 
+diff --git a/supabase/tests/session_binding.test.sql b/supabase/tests/session_binding.test.sql
+index 21af2b1..8022cf5 100644
+--- a/supabase/tests/session_binding.test.sql
++++ b/supabase/tests/session_binding.test.sql
+@@ -1,4 +1,4 @@
+--- Run after migrations 0001-0012 in a disposable local Supabase database.
++-- Run after migrations 0001-0013 in a disposable local Supabase database.
+ -- This suite proves fail-closed behaviour for an absent/non-live Auth session.
+ -- Valid sessions are exercised by session_binding.local.mjs through local Auth.
+ begin;
+@@ -113,7 +113,7 @@ select throws_ok($$select public.unblock_user('10000000-0000-4000-8000-000000000
+ select throws_ok($$select * from public.list_blocked_users()$$,
+   '42501', 'An active Pearl Unity session is required', 'blocked-user listing RPC rejects an unregistered session');
+ select throws_ok($$select public.review_report('30000000-0000-4000-8000-000000000099'::uuid, 'open'::public.report_status)$$,
+-  '42501', 'An active Pearl Unity session is required', 'report review RPC rejects an unregistered session');
++  '42501', 'Admin AAL2 and an active Pearl Unity session are required', 'report review RPC rejects a request without AAL2 and an active session');
+ select throws_ok($$select public.mark_notification_read('30000000-0000-4000-8000-000000000099'::uuid)$$,
+   '42501', 'An active Pearl Unity session is required', 'notification-read RPC rejects an unregistered session');
+ select throws_ok($$select public.mark_all_notifications_read()$$,
+diff --git a/supabase/tests/user_safety.test.sql b/supabase/tests/user_safety.test.sql
+index afdf099..e9aa6bd 100644
+--- a/supabase/tests/user_safety.test.sql
++++ b/supabase/tests/user_safety.test.sql
+@@ -1,4 +1,4 @@
+--- Run with `supabase test db` after migrations 0001-0012. Synthetic claims have no Auth session row; this suite checks fail-closed gates, while valid-session flows are covered by session_binding.local.mjs.
++-- Run with `supabase test db` after migrations 0001-0013. Synthetic claims have no Auth session row; this suite checks fail-closed gates, while valid-session flows are covered by session_binding.local.mjs.
+ begin;
+ create extension if not exists pgtap with schema extensions;
+ select plan(12);
+@@ -49,10 +49,10 @@ select throws_ok(
+ 
+ insert into public.reports(reporter_id, target_type, target_id, reason)
+ values ('11000000-0000-4000-8000-000000000001', 'profile', '11000000-0000-4000-8000-000000000002', 'Safety test report');
+-select throws_ok($$select public.review_report((select id from public.reports where reason = 'Safety test report'), 'resolved')$$, '42501', 'An active Pearl Unity session is required', 'ordinary unregistered user cannot review reports');
++select throws_ok($$select public.review_report((select id from public.reports where reason = 'Safety test report'), 'resolved')$$, '42501', 'Admin AAL2 and an active Pearl Unity session are required', 'ordinary unregistered user cannot review reports');
+ select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000003', true);
+ select set_config('request.jwt.claims', jsonb_build_object('role','authenticated','sub','11000000-0000-4000-8000-000000000003','session_id','91000000-0000-4000-8000-000000000003')::text, true);
+-select throws_ok($$select public.review_report((select id from public.reports where reason = 'Safety test report'), 'resolved')$$, '42501', 'An active Pearl Unity session is required', 'moderator role does not bypass Auth-session gate');
++select throws_ok($$select public.review_report((select id from public.reports where reason = 'Safety test report'), 'resolved')$$, '42501', 'Admin AAL2 and an active Pearl Unity session are required', 'moderator role does not bypass AAL2 and Auth-session gates');
+ select is((select count(*)::integer from public.reports where reason='Safety test report' and status::text='resolved'), 0, 'report remains unresolved');
+ reset role;
+ select is((select count(*)::integer from public.admin_audit_logs where action = 'report_status_updated'), 0, 'no report audit event is written without an active session');
+diff --git a/apps/pearl_admin/src/app/login/actions.test.ts b/apps/pearl_admin/src/app/login/actions.test.ts
+new file mode 100644
+index 0000000..98c6ef8
+--- /dev/null
++++ b/apps/pearl_admin/src/app/login/actions.test.ts
+@@ -0,0 +1,74 @@
++import { beforeEach, describe, expect, it, vi } from "vitest";
++
++const { createSupabaseServerClientMock, redirectMock } = vi.hoisted(() => ({
++  createSupabaseServerClientMock: vi.fn(),
++  redirectMock: vi.fn((path: string): never => {
++    throw new Error(`redirect:${path}`);
++  }),
++}));
++
++vi.mock("next/navigation", () => ({ redirect: redirectMock }));
++vi.mock("@/lib/supabase/server", () => ({
++  createSupabaseServerClient: createSupabaseServerClientMock,
++}));
++
++import { signInAction } from "./actions";
++
++function formData() {
++  return { get: (key: string) => ({ email: "admin@example.test", password: "test-password" }[key as "email" | "password"] ?? null) } as unknown as FormData;
++}
++
++function mockClient(rpc: ReturnType<typeof vi.fn>, signOut = vi.fn().mockResolvedValue({ error: null })) {
++  const client = {
++    auth: { signInWithPassword: vi.fn().mockResolvedValue({ error: null }), signOut },
++    rpc,
++  };
++  createSupabaseServerClientMock.mockResolvedValue(client);
++  return client;
++}
++
++describe("admin sign-in session registration", () => {
++  beforeEach(() => {
++    vi.clearAllMocks();
++  });
++
++  it("only proceeds to MFA after the registry RPC succeeds", async () => {
++    const rpc = vi.fn().mockResolvedValue({ error: null });
++    mockClient(rpc);
++
++    await expect(signInAction(formData())).rejects.toThrow("redirect:/mfa");
++    expect(rpc).toHaveBeenCalledWith("register_my_device_session", expect.objectContaining({
++      p_device_key: expect.stringMatching(/^[0-9a-f-]{36}$/),
++      p_device_label: "Pearl Unity admin web session",
++      p_platform: "web",
++    }));
++    expect(redirectMock).toHaveBeenCalledWith("/mfa");
++  });
++
++  it("fails closed on thrown registration and cleanup exceptions", async () => {
++    const rpc = vi.fn()
++      .mockRejectedValueOnce(new Error("registration transport failure"))
++      .mockRejectedValueOnce(new Error("revocation transport failure"));
++    const signOut = vi.fn().mockRejectedValue(new Error("sign-out transport failure"));
++    mockClient(rpc, signOut);
++
++    await expect(signInAction(formData())).rejects.toThrow("redirect:/login?error=session");
++    expect(rpc).toHaveBeenNthCalledWith(1, "register_my_device_session", expect.any(Object));
++    expect(rpc).toHaveBeenNthCalledWith(2, "revoke_my_current_device_session", expect.any(Object));
++    expect(signOut).toHaveBeenCalledOnce();
++    expect(redirectMock).toHaveBeenCalledWith("/login?error=session");
++    expect(redirectMock).not.toHaveBeenCalledWith("/mfa");
++  });
++
++  it("fails closed when registration returns a database error", async () => {
++    const rpc = vi.fn()
++      .mockResolvedValueOnce({ error: new Error("database rejected registration") })
++      .mockResolvedValueOnce({ error: null });
++    const signOut = vi.fn().mockResolvedValue({ error: null });
++    mockClient(rpc, signOut);
++
++    await expect(signInAction(formData())).rejects.toThrow("redirect:/login?error=session");
++    expect(rpc).toHaveBeenNthCalledWith(2, "revoke_my_current_device_session", expect.any(Object));
++    expect(signOut).toHaveBeenCalledOnce();
++  });
++});
+diff --git a/apps/pearl_admin/src/app/mfa/actions.test.ts b/apps/pearl_admin/src/app/mfa/actions.test.ts
+new file mode 100644
+index 0000000..1ea86ad
+--- /dev/null
++++ b/apps/pearl_admin/src/app/mfa/actions.test.ts
+@@ -0,0 +1,85 @@
++import { beforeEach, describe, expect, it, vi } from "vitest";
++
++const { createSupabaseServerClientMock, redirectMock } = vi.hoisted(() => ({
++  createSupabaseServerClientMock: vi.fn(),
++  redirectMock: vi.fn((path: string): never => { throw new Error(`redirect:${path}`); }),
++}));
++
++vi.mock("next/navigation", () => ({ redirect: redirectMock }));
++vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: createSupabaseServerClientMock }));
++
++import { beginTotpEnrollment, verifyEnrollmentAction, verifyTotpAction } from "./actions";
++
++function makeClient(overrides: Record<string, unknown> = {}) {
++  const client = {
++    auth: {
++      getUser: vi.fn().mockResolvedValue({ data: { user: { id: "user-1" } }, error: null }),
++      mfa: {
++        listFactors: vi.fn().mockResolvedValue({ data: { totp: [] }, error: null }),
++        enroll: vi.fn().mockResolvedValue({
++          data: { id: "factor-new", totp: { qr_code: "data:image/svg+xml;utf-8,<svg/>", secret: "never-return-this" } },
++          error: null,
++        }),
++        challenge: vi.fn().mockResolvedValue({ data: { id: "challenge-1" }, error: null }),
++        verify: vi.fn().mockResolvedValue({ data: {}, error: null }),
++        getAuthenticatorAssuranceLevel: vi.fn().mockResolvedValue({ data: { currentLevel: "aal2" }, error: null }),
++      },
++    },
++  };
++  Object.assign(client.auth.mfa, overrides);
++  createSupabaseServerClientMock.mockResolvedValue(client);
++  return client;
++}
++
++function formData(factorId: string, code = "123456") {
++  return { get: (key: string) => ({ factorId, code }[key as "factorId" | "code"] ?? null) } as unknown as FormData;
++}
++
++describe("admin TOTP actions", () => {
++  beforeEach(() => vi.clearAllMocks());
++
++  it("returns only the QR needed for enrollment, never the raw seed", async () => {
++    const client = makeClient();
++    const result = await beginTotpEnrollment();
++
++    expect(result).toEqual({ ok: true, factorId: "factor-new", qrCode: "data:image/svg+xml;utf-8,<svg/>" });
++    expect(JSON.stringify(result)).not.toContain("never-return-this");
++    expect(client.auth.mfa.enroll).toHaveBeenCalledWith({
++      factorType: "totp", friendlyName: "Pearl Unity Admin", issuer: "Pearl Unity",
++    });
++  });
++
++  it("refuses to enroll over an existing verified factor", async () => {
++    const client = makeClient({
++      listFactors: vi.fn().mockResolvedValue({ data: { totp: [{ id: "existing", status: "verified" }] }, error: null }),
++    });
++    expect(await beginTotpEnrollment()).toEqual({ ok: false });
++    expect(client.auth.mfa.enroll).not.toHaveBeenCalled();
++  });
++
++  it("challenges only a listed verified factor and requires AAL2 before redirect", async () => {
++    const client = makeClient({
++      listFactors: vi.fn().mockResolvedValue({ data: { totp: [{ id: "factor-1", status: "verified" }] }, error: null }),
++    });
++    await expect(verifyTotpAction(formData("factor-1"))).rejects.toThrow("redirect:/dashboard");
++    expect(client.auth.mfa.challenge).toHaveBeenCalledWith({ factorId: "factor-1" });
++    expect(client.auth.mfa.verify).toHaveBeenCalledWith({ factorId: "factor-1", challengeId: "challenge-1", code: "123456" });
++  });
++
++  it("rejects an unlisted factor and malformed code without challenging", async () => {
++    const client = makeClient();
++    await expect(verifyTotpAction(formData("not-mine"))).rejects.toThrow("redirect:/mfa?error=verify");
++    await expect(verifyTotpAction(formData("not-mine", "12abc"))).rejects.toThrow("redirect:/mfa?error=verify");
++    expect(client.auth.mfa.challenge).not.toHaveBeenCalled();
++  });
++
++  it("only verifies an unverified factor during initial enrollment", async () => {
++    const client = makeClient({
++      listFactors: vi.fn()
++        .mockResolvedValueOnce({ data: { totp: [{ id: "factor-new", status: "unverified" }] }, error: null })
++        .mockResolvedValueOnce({ data: { totp: [{ id: "factor-new", status: "verified" }] }, error: null }),
++    });
++    await expect(verifyEnrollmentAction(formData("factor-new"))).rejects.toThrow("redirect:/dashboard");
++    expect(client.auth.mfa.verify).toHaveBeenCalledOnce();
++  });
++});
+diff --git a/apps/pearl_admin/src/app/mfa/actions.ts b/apps/pearl_admin/src/app/mfa/actions.ts
+new file mode 100644
+index 0000000..67b1a50
+--- /dev/null
++++ b/apps/pearl_admin/src/app/mfa/actions.ts
+@@ -0,0 +1,108 @@
++"use server";
++
++import { redirect } from "next/navigation";
++import { createSupabaseServerClient } from "@/lib/supabase/server";
++
++export type EnrollmentResult =
++  | { ok: true; factorId: string; qrCode: string }
++  | { ok: false };
++
++async function hasAuthenticatedUser(supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>) {
++  const { data: { user }, error } = await supabase.auth.getUser();
++  return !error && Boolean(user);
++}
++
++export async function beginTotpEnrollment(): Promise<EnrollmentResult> {
++  try {
++    const supabase = await createSupabaseServerClient();
++    if (!(await hasAuthenticatedUser(supabase))) return { ok: false };
++
++    const { data: factorList, error: listError } = await supabase.auth.mfa.listFactors();
++    if (listError || factorList.totp.some((factor) => factor.status === "verified")) {
++      return { ok: false };
++    }
++
++    const { data, error } = await supabase.auth.mfa.enroll({
++      factorType: "totp",
++      friendlyName: "Pearl Unity Admin",
++      issuer: "Pearl Unity",
++    });
++    if (error || !data?.id || !data.totp?.qr_code) return { ok: false };
++
++    // Supabase returns an SVG data URI containing the one-time TOTP seed. Only
++    // return the QR needed for setup; never log, render, or return the raw seed/URI.
++    const qrCode = data.totp.qr_code;
++    if (!/^data:image\/svg\+xml(?:;[^,]*)?,/i.test(qrCode)) return { ok: false };
++    return { ok: true, factorId: data.id, qrCode };
++  } catch {
++    return { ok: false };
++  }
++}
++
++function submittedCode(formData: FormData) {
++  const code = String(formData.get("code") ?? "").trim();
++  const factorId = String(formData.get("factorId") ?? "").trim();
++  if (!/^\d{6}$/.test(code) || !factorId || factorId.length > 128) return null;
++  return { code, factorId };
++}
++
++async function completeVerification(factorId: string, code: string, mustBeUnverified: boolean) {
++  const supabase = await createSupabaseServerClient();
++  if (!(await hasAuthenticatedUser(supabase))) return false;
++
++  const { data: factors, error: listError } = await supabase.auth.mfa.listFactors();
++  if (listError) return false;
++  const factor = factors.totp.find((item) => item.id === factorId);
++  if (!factor || (mustBeUnverified ? factor.status !== "unverified" : factor.status !== "verified")) {
++    return false;
++  }
++  // Do not allow another enrollment while a verified factor already exists.
++  if (mustBeUnverified && factors.totp.some((item) => item.status === "verified")) return false;
++
++  const { data: challenge, error: challengeError } = await supabase.auth.mfa.challenge({ factorId });
++  if (challengeError || !challenge?.id) return false;
++
++  const { error: verifyError } = await supabase.auth.mfa.verify({
++    factorId,
++    challengeId: challenge.id,
++    code,
++  });
++  if (verifyError) return false;
++
++  // Verify the persisted factor state too; AAL2 alone could have come from a
++  // different factor already active in the session.
++  const { data: updatedFactors, error: updatedFactorsError } = await supabase.auth.mfa.listFactors();
++  if (updatedFactorsError || !updatedFactors.totp.some((item) => item.id === factorId && item.status === "verified")) {
++    return false;
++  }
++  const { data: assurance, error: assuranceError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
++  return !assuranceError && assurance?.currentLevel === "aal2";
++}
++
++export async function verifyTotpAction(formData: FormData) {
++  const input = submittedCode(formData);
++  if (!input) redirect("/mfa?error=verify");
++
++  let verified = false;
++  try {
++    verified = await completeVerification(input.factorId, input.code, false);
++  } catch {
++    verified = false;
++  }
++  if (!verified) redirect("/mfa?error=verify");
++  redirect("/dashboard");
++}
++
++export async function verifyEnrollmentAction(formData: FormData) {
++  const input = submittedCode(formData);
++  if (!input) redirect("/mfa?error=verify");
++
++  let verified = false;
++  try {
++    verified = await completeVerification(input.factorId, input.code, true);
++  } catch {
++    verified = false;
++  }
++  if (!verified) redirect("/mfa?error=verify");
++  redirect("/dashboard");
++}
+diff --git a/apps/pearl_admin/src/app/mfa/mfa-form.tsx b/apps/pearl_admin/src/app/mfa/mfa-form.tsx
+new file mode 100644
+index 0000000..e8ddbf4
+--- /dev/null
++++ b/apps/pearl_admin/src/app/mfa/mfa-form.tsx
+@@ -0,0 +1,98 @@
++"use client";
++
++import { useState } from "react";
++import {
++  beginTotpEnrollment,
++  verifyEnrollmentAction,
++  verifyTotpAction,
++} from "./actions";
++
++type FactorOption = { id: string; label: string };
++
++export function MfaForm({ factors, error }: { factors: FactorOption[]; error?: string }) {
++  const [setup, setSetup] = useState<{ factorId: string; qrCode: string } | null>(null);
++  const [starting, setStarting] = useState(false);
++  const [setupFailed, setSetupFailed] = useState(false);
++  const hasFactors = factors.length > 0;
++
++  async function startSetup() {
++    setStarting(true);
++    setSetupFailed(false);
++    try {
++      const result = await beginTotpEnrollment();
++      if (!result.ok) {
++        setSetupFailed(true);
++        return;
++      }
++      setSetup({ factorId: result.factorId, qrCode: result.qrCode });
++    } catch {
++      setSetupFailed(true);
++    } finally {
++      setStarting(false);
++    }
++  }
++
++  return (
++    <main className="login-page">
++      <section className="login-card" aria-labelledby="mfa-title">
++        <div className="login-brand">PEARL <span>UNITY</span></div>
++        <span className="eyebrow">ADMIN CONSOLE · SECURITY</span>
++        <h1 id="mfa-title" style={{ margin: 0, fontSize: 23 }}>
++          {hasFactors ? "Verify your authenticator" : "Set up an authenticator"}
++        </h1>
++        <p className="login-subtitle">
++          {hasFactors
++            ? "Enter the current six-digit code from one of your registered authenticator apps."
++            : "An authenticator app is required before you can access the administration console."}
++        </p>
++
++        {error === "verify" && <p role="alert">That code could not be verified. Check the code and try again.</p>}
++        {setupFailed && <p role="alert">Secure setup could not be started. Please retry or sign in again.</p>}
++
++        {hasFactors ? (
++          <form action={verifyTotpAction} className="mfa-form">
++            {factors.length === 1 ? (
++              <input type="hidden" name="factorId" value={factors[0].id} />
++            ) : (
++              <label className="login-label">
++                Authenticator
++                <select className="input" name="factorId" required defaultValue={factors[0].id}>
++                  {factors.map((factor) => <option key={factor.id} value={factor.id}>{factor.label}</option>)}
++                </select>
++              </label>
++            )}
++            <label className="login-label">
++              Six-digit code
++              <input className="input" name="code" type="text" required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" minLength={6} maxLength={6} aria-describedby="mfa-recovery" />
++            </label>
++            <button className="button button-accent" type="submit">Verify and continue</button>
++          </form>
++        ) : setup ? (
++          <div className="mfa-setup">
++            <p className="login-subtitle">Scan this QR code with your authenticator app, then enter the six-digit code it generates.</p>
++            <div className="mfa-qr"><img src={setup.qrCode} width="220" height="220" alt="One-time authenticator setup QR code" /></div>
++            <form action={verifyEnrollmentAction} className="mfa-form">
++              <input type="hidden" name="factorId" value={setup.factorId} />
++              <label className="login-label">
++                Six-digit code
++                <input className="input" name="code" type="text" required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" minLength={6} maxLength={6} />
++              </label>
++              <button className="button button-accent" type="submit">Confirm authenticator</button>
++            </form>
++          </div>
++        ) : (
++          <button className="button button-accent" type="button" onClick={startSetup} disabled={starting}>
++            {starting ? "Preparing secure setup…" : "Set up authenticator"}
++          </button>
++        )}
++
++        <small className="login-footnote" id="mfa-recovery">
++          {hasFactors
++            ? "If you registered a backup authenticator, select it above. If you lose access to every registered factor, contact your Pearl Unity project owner; there is no recovery-code bypass."
++            : "Keep your authenticator backed up securely. If you lose access to every registered factor, contact your Pearl Unity project owner; recovery codes are not configured."}
++        </small>
++        <a href="/login" className="login-footnote">Return to sign-in</a>
++      </section>
++    </main>
++  );
++}
+diff --git a/apps/pearl_admin/src/app/mfa/page.tsx b/apps/pearl_admin/src/app/mfa/page.tsx
+new file mode 100644
+index 0000000..5196a4f
+--- /dev/null
++++ b/apps/pearl_admin/src/app/mfa/page.tsx
+@@ -0,0 +1,48 @@
++import { redirect } from "next/navigation";
++import { createSupabaseServerClient } from "@/lib/supabase/server";
++import { MfaForm } from "./mfa-form";
++
++export default async function MfaPage({
++  searchParams,
++}: {
++  searchParams: Promise<{ error?: string }>;
++}) {
++  const params = await searchParams;
++  const supabase = await createSupabaseServerClient();
++  const { data: { user }, error: userError } = await supabase.auth.getUser();
++  if (userError || !user) redirect("/login");
++
++  let currentLevel: string | null | undefined;
++  let factors: { id: string; label: string }[];
++  try {
++    const assuranceResult = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
++    if (assuranceResult.error) return <SecurityError />;
++    currentLevel = assuranceResult.data?.currentLevel;
++
++    const factorResult = await supabase.auth.mfa.listFactors();
++    if (factorResult.error) return <SecurityError />;
++    factors = factorResult.data.totp
++      .filter((factor) => factor.status === "verified")
++      .map((factor, index) => ({
++        id: factor.id,
++        label: factor.friendly_name?.trim() || `Authenticator ${index + 1}`,
++      }));
++  } catch {
++    return <SecurityError />;
++  }
++
++  if (currentLevel === "aal2" && factors.length > 0) redirect("/dashboard");
++  return <MfaForm factors={factors} error={params.error === "verify" ? "verify" : undefined} />;
++}
++
++function SecurityError() {
++  return (
++    <main className="login-page">
++      <section className="login-card">
++        <div className="login-brand">PEARL <span>UNITY</span></div>
++        <p role="alert">Your secure sign-in could not be checked. Please sign in again or contact the project owner.</p>
++        <a href="/login" className="button button-accent">Return to sign-in</a>
++      </section>
++    </main>
++  );
++}
+diff --git a/apps/pearl_admin/src/lib/auth.test.ts b/apps/pearl_admin/src/lib/auth.test.ts
+new file mode 100644
+index 0000000..bae26c9
+--- /dev/null
++++ b/apps/pearl_admin/src/lib/auth.test.ts
+@@ -0,0 +1,69 @@
++import { beforeEach, describe, expect, it, vi } from "vitest";
++
++const { createSupabaseServerClientMock, redirectMock } = vi.hoisted(() => ({
++  createSupabaseServerClientMock: vi.fn(),
++  redirectMock: vi.fn((path: string): never => { throw new Error(`redirect:${path}`); }),
++}));
++
++vi.mock("next/navigation", () => ({ redirect: redirectMock }));
++vi.mock("@/lib/supabase/server", () => ({ createSupabaseServerClient: createSupabaseServerClientMock }));
++
++import { requireAdmin } from "./auth";
++
++function client(
++  currentLevel: string | null,
++  roleResult: { data: { role: string } | null; error: unknown } = { data: { role: "admin" }, error: null },
++  assuranceError: Error | null = null,
++) {
++  const maybeSingle = vi.fn().mockResolvedValue(roleResult);
++  const eq = vi.fn().mockReturnValue({ maybeSingle });
++  const select = vi.fn().mockReturnValue({ eq });
++  const from = vi.fn().mockReturnValue({ select });
++  const supabase = {
++    auth: {
++      getUser: vi.fn().mockResolvedValue({ data: { user: { id: "user-1" } }, error: null }),
++      mfa: {
++        getAuthenticatorAssuranceLevel: vi.fn().mockResolvedValue({ data: { currentLevel }, error: assuranceError }),
++        listFactors: vi.fn().mockResolvedValue({ data: { totp: [{ id: "factor-1", status: "verified" }] }, error: null }),
++      },
++    },
++    from,
++  };
++  createSupabaseServerClientMock.mockResolvedValue(supabase);
++  return { supabase, from, maybeSingle };
++}
++
++describe("requireAdmin assurance gate", () => {
++  beforeEach(() => vi.clearAllMocks());
++
++  it("requires aal2 before querying the admin role", async () => {
++    const { from } = client("aal1");
++    await expect(requireAdmin()).rejects.toThrow("redirect:/mfa");
++    expect(from).not.toHaveBeenCalled();
++  });
++
++  it("fails closed when the assurance API errors", async () => {
++    const { from } = client("aal1", undefined, new Error("unavailable"));
++    await expect(requireAdmin()).rejects.toThrow("redirect:/login?error=auth");
++    expect(from).not.toHaveBeenCalled();
++  });
++
++  it("requires a verified TOTP factor even if another factor reached aal2", async () => {
++    const { supabase, from } = client("aal2");
++    supabase.auth.mfa.listFactors.mockResolvedValue({ data: { totp: [] }, error: null });
++    await expect(requireAdmin()).rejects.toThrow("redirect:/mfa");
++    expect(from).not.toHaveBeenCalled();
++  });
++
++  it("preserves server-side role authorization once aal2 is established", async () => {
++    const { from, maybeSingle } = client("aal2");
++    await expect(requireAdmin()).resolves.toMatchObject({ role: "admin", user: { id: "user-1" } });
++    expect(from).toHaveBeenCalledWith("admin_roles");
++    expect(maybeSingle).toHaveBeenCalledOnce();
++  });
++
++  it("still rejects sessions without an admin role even at aal2", async () => {
++    client("aal2", { data: null, error: null });
++    await expect(requireAdmin()).rejects.toThrow("redirect:/unauthorized");
++  });
++});
+diff --git a/supabase/migrations/0013_admin_aal2_enforcement.sql b/supabase/migrations/0013_admin_aal2_enforcement.sql
+new file mode 100644
+index 0000000..d44dfab
+--- /dev/null
++++ b/supabase/migrations/0013_admin_aal2_enforcement.sql
+@@ -0,0 +1,94 @@
++-- Pearl Unity: require Supabase Auth AAL2 for every server-authorized admin path.
++-- Apply after migrations 0001-0012, only to a disposable/local development DB
++-- until the admin app supports MFA enrollment/challenge and coordinated rollout.
++-- This intentionally does not gate ordinary user/session helpers on AAL2.
++
++-- Read the signed Auth assurance claim only. Missing/unknown claims fail closed;
++-- client metadata and device/session registration are not MFA proof.
++create or replace function pearl_private.current_auth_aal2()
++returns boolean
++language sql
++stable
++security definer
++set search_path = ''
++as $$
++  select coalesce(
++    auth.uid() is not null and (auth.jwt() ->> 'aal') = 'aal2',
++    false
++  );
++$$;
++
++revoke all on function pearl_private.current_auth_aal2() from public, anon;
++grant execute on function pearl_private.current_auth_aal2() to authenticated;
++
++-- This is a context gate, not a role grant. Role authorization remains enforced
++-- by has_admin_role()/the existing report-review implementation.
++create or replace function pearl_private.assert_admin_aal2_session()
++returns void
++language plpgsql
++volatile
++security definer
++set search_path = ''
++as $$
++begin
++  if not pearl_private.current_auth_aal2()
++     or not pearl_private.current_pearl_session_is_active() then
++    raise exception using
++      errcode = '42501',
++      message = 'Admin AAL2 and an active Pearl Unity session are required';
++  end if;
++end;
++$$;
++
++revoke all on function pearl_private.assert_admin_aal2_session() from public, anon;
++grant execute on function pearl_private.assert_admin_aal2_session() to authenticated;
++
++-- Every existing RLS policy that grants staff visibility/action calls this
++-- helper (including profiles, communities, reports, and audit logs). Preserve
++-- the existing role list and active-device-session requirement, adding the
++-- signed AAL2 requirement only to admin authorization.
++create or replace function public.has_admin_role(
++  required_roles public.app_role[] default array['owner','admin','moderator','support']::public.app_role[]
++)
++returns boolean
++language sql
++stable
++security definer
++set search_path = ''
++as $$
++  select pearl_private.current_auth_aal2()
++     and pearl_private.current_pearl_session_is_active()
++     and exists (
++       select 1 from public.admin_roles ar
++       where ar.user_id = (select auth.uid())
++         and ar.role = any(required_roles)
++     );
++$$;
++
++-- The report-review RPC's original SECURITY DEFINER implementation already
++-- checks the caller's moderator role via has_admin_role(). Add an explicit
++-- early AAL2/session gate as defense in depth. Ordinary user RPCs are untouched.
++create or replace function public.review_report(
++  target_report_id uuid,
++  new_status public.report_status
++)
++returns void
++language plpgsql
++security definer
++set search_path = ''
++as $$
++begin
++  perform pearl_private.assert_admin_aal2_session();
++  perform pearl_private.review_report_m12(target_report_id, new_status);
++end;
++$$;
++
++-- CREATE OR REPLACE preserves the existing authenticated EXECUTE grant.
++comment on function pearl_private.current_auth_aal2() is
++  'True only when the signed Supabase Auth JWT has aal=aal2 and an authenticated subject; missing claims fail closed.';
++comment on function public.has_admin_role(public.app_role[]) is
++  'Admin role authorization requires signed Auth AAL2 plus a live registered Pearl Unity session.';
++comment on function public.review_report(uuid, public.report_status) is
++  'Report moderation requires signed Auth AAL2, a live registered session, and the existing moderator-role authorization.';
++
++notify pgrst, 'reload schema';
+diff --git a/supabase/tests/admin_aal2.test.sql b/supabase/tests/admin_aal2.test.sql
+new file mode 100644
+index 0000000..1320b5d
+--- /dev/null
++++ b/supabase/tests/admin_aal2.test.sql
+@@ -0,0 +1,97 @@
++-- Run after migrations 0001-0013 on a disposable local Supabase database.
++-- Synthetic claims deliberately have no auth.sessions/device_sessions rows:
++-- this suite tests the AAL2 requirement and the independent live-session gate.
++begin;
++create extension if not exists pgtap with schema extensions;
++select plan(18);
++
++insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at,
++                        raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
++values ('13000000-0000-4000-8000-000000000013', 'authenticated', 'authenticated',
++        'admin-aal2@test.invalid', '', now(), '{}',
++        '{"display_name":"AAL2 Admin Test"}', now(), now())
++on conflict (id) do nothing;
++insert into public.admin_roles(user_id, role)
++values ('13000000-0000-4000-8000-000000000013', 'admin')
++on conflict (user_id) do update set role = excluded.role;
++
++select ok(to_regprocedure('pearl_private.current_auth_aal2()') is not null,
++  'signed AAL2 helper exists');
++select ok(has_function_privilege('authenticated',
++  'pearl_private.current_auth_aal2()', 'EXECUTE'),
++  'authenticated requests can evaluate their own AAL claim');
++select ok(not has_function_privilege('anon',
++  'pearl_private.current_auth_aal2()', 'EXECUTE'),
++  'anonymous requests cannot call the AAL helper');
++select ok(has_function_privilege('authenticated',
++  'pearl_private.assert_admin_aal2_session()', 'EXECUTE'),
++  'authenticated requests can use the admin context assertion');
++select ok(not has_function_privilege('anon',
++  'pearl_private.assert_admin_aal2_session()', 'EXECUTE'),
++  'anonymous requests cannot use the admin context assertion');
++select ok(pg_get_functiondef('public.has_admin_role(public.app_role[])'::regprocedure)
++            ilike '%current_auth_aal2%',
++  'the shared staff authorization helper requires signed AAL2');
++select ok(pg_get_functiondef('public.review_report(uuid,public.report_status)'::regprocedure)
++            ilike '%assert_admin_aal2_session%',
++  'report review has an explicit server-side AAL2/session gate');
++select ok(has_table_privilege('authenticated', 'public.admin_roles', 'SELECT')
++          and not has_table_privilege('authenticated', 'public.admin_roles', 'INSERT')
++          and not has_table_privilege('authenticated', 'public.admin_roles', 'UPDATE')
++          and not has_table_privilege('authenticated', 'public.admin_roles', 'DELETE'),
++  'authenticated users cannot self-assign or modify admin roles');
++
++set local role authenticated;
++select set_config('request.jwt.claim.role', 'authenticated', true);
++select set_config('request.jwt.claim.sub', '13000000-0000-4000-8000-000000000013', true);
++select set_config('request.jwt.claims', jsonb_build_object(
++  'role', 'authenticated',
++  'sub', '13000000-0000-4000-8000-000000000013',
++  'session_id', '93000000-0000-4000-8000-000000000013',
++  'aal', 'aal1'
++)::text, true);
++
++select ok(not pearl_private.current_auth_aal2(),
++  'aal1 is not treated as MFA');
++select ok(not public.has_admin_role(),
++  'a registered admin role does not authorize an aal1 request');
++select throws_ok(
++  $$select pearl_private.assert_admin_aal2_session()$$,
++  '42501', 'Admin AAL2 and an active Pearl Unity session are required',
++  'admin context assertion rejects aal1');
++select throws_ok(
++  $$select public.review_report('13000000-0000-4000-8000-000000000013'::uuid, 'resolved'::public.report_status)$$,
++  '42501', 'Admin AAL2 and an active Pearl Unity session are required',
++  'report moderation rejects aal1 before changing report state');
++
++select set_config('request.jwt.claims', jsonb_build_object(
++  'role', 'authenticated',
++  'sub', '13000000-0000-4000-8000-000000000013',
++  'session_id', '93000000-0000-4000-8000-000000000013',
++  'aal', 'aal2'
++)::text, true);
++select ok(pearl_private.current_auth_aal2(),
++  'the signed aal2 claim is recognized');
++select ok(not public.has_admin_role(),
++  'aal2 alone is insufficient without an active Pearl Unity session');
++select throws_ok(
++  $$select pearl_private.assert_admin_aal2_session()$$,
++  '42501', 'Admin AAL2 and an active Pearl Unity session are required',
++  'aal2 without an active registered session is denied');
++select throws_ok(
++  $$select public.review_report('13000000-0000-4000-8000-000000000013'::uuid, 'resolved'::public.report_status)$$,
++  '42501', 'Admin AAL2 and an active Pearl Unity session are required',
++  'report moderation still requires the active registered session');
++
++select set_config('request.jwt.claims', jsonb_build_object(
++  'role', 'authenticated',
++  'sub', '13000000-0000-4000-8000-000000000013',
++  'session_id', '93000000-0000-4000-8000-000000000013'
++)::text, true);
++select ok(not pearl_private.current_auth_aal2(),
++  'a missing assurance claim fails closed');
++select ok(not public.has_admin_role(),
++  'a missing assurance claim never grants staff authorization');
++
++select * from finish();
++rollback;

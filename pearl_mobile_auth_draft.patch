@@ -1,0 +1,563 @@
+diff --git a/.github/workflows/build-android-apk.yml b/.github/workflows/build-android-apk.yml
+index 4c87246..d6cd5d3 100644
+--- a/.github/workflows/build-android-apk.yml
++++ b/.github/workflows/build-android-apk.yml
+@@ -1,5 +1,6 @@
+ name: Build Android APK
+ 
++
+ on:
+   push:
+     branches: [main]
+@@ -8,9 +9,11 @@ on:
+       - ".github/workflows/build-android-apk.yml"
+   workflow_dispatch:
+ 
++
+ permissions:
+   contents: read
+ 
++
+ jobs:
+   build:
+     runs-on: ubuntu-latest
+@@ -44,6 +47,45 @@ jobs:
+           --output /dev/null
+       - name: Generate Android runner
+         run: flutter create --platforms=android --project-name pearl_mobile --org com.pearlunity .
++      - name: Enable core library desugaring
++        run: |
++          python3 - <<"PY"
++          from pathlib import Path
++          import re
++
++
++          candidates = [Path("android/app/build.gradle.kts"), Path("android/app/build.gradle")]
++          gradle_file = next((path for path in candidates if path.is_file()), None)
++          if gradle_file is None:
++              raise SystemExit("Generated Android app Gradle file not found")
++
++
++          is_kotlin = gradle_file.suffix == ".kts"
++          text = gradle_file.read_text()
++          flag = "isCoreLibraryDesugaringEnabled = true" if is_kotlin else "coreLibraryDesugaringEnabled true"
++          if "isCoreLibraryDesugaringEnabled" not in text and "coreLibraryDesugaringEnabled" not in text:
++              match = re.search(r"(?m)^([ \t]*)compileOptions[ \t]*\{[ \t]*$", text)
++              if match is None:
++                  raise SystemExit("Generated Gradle file has no compileOptions block")
++              text = text[:match.end()] + "\n" + match.group(1) + "    " + flag + text[match.end():]
++
++
++          if "desugar_jdk_libs" not in text:
++              match = re.search(r"(?m)^([ \t]*)dependencies[ \t]*\{[ \t]*$", text)
++              dependency = (
++                  "coreLibraryDesugaring(\"com.android.tools:desugar_jdk_libs:2.1.4\")"
++                  if is_kotlin
++                  else "coreLibraryDesugaring \"com.android.tools:desugar_jdk_libs:2.1.4\""
++              )
++              if match is None:
++                  text += "\ndependencies {\n    " + dependency + "\n}\n"
++              else:
++                  text = text[:match.end()] + "\n" + match.group(1) + "    " + dependency + text[match.end():]
++
++
++          gradle_file.write_text(text)
++          print(f"Enabled core library desugaring in {gradle_file}")
++          PY
+       - run: flutter pub get
+       - name: Build release APK
+         run: >
+diff --git a/apps/pearl_mobile/lib/core/notifications/push_notification_service.dart b/apps/pearl_mobile/lib/core/notifications/push_notification_service.dart
+index bf4eb30..94f7204 100644
+--- a/apps/pearl_mobile/lib/core/notifications/push_notification_service.dart
++++ b/apps/pearl_mobile/lib/core/notifications/push_notification_service.dart
+@@ -8,7 +8,6 @@ import 'package:firebase_messaging/firebase_messaging.dart';
+ import 'package:flutter/foundation.dart';
+ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+-import 'package:go_router/go_router.dart';
+ import 'package:supabase_flutter/supabase_flutter.dart';
+ 
+ import '../routing/app_router.dart';
+diff --git a/apps/pearl_mobile/lib/core/routing/app_router.dart b/apps/pearl_mobile/lib/core/routing/app_router.dart
+index 78ef85b..d5f27f0 100644
+--- a/apps/pearl_mobile/lib/core/routing/app_router.dart
++++ b/apps/pearl_mobile/lib/core/routing/app_router.dart
+@@ -76,7 +76,11 @@ final appRouter = GoRouter(
+         conversationId: state.pathParameters['id']!,
+       ),
+     ),
+-    GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
++    GoRoute(
++      path: '/login',
++      builder: (context, state) =>
++          LoginScreen(initialEmail: state.uri.queryParameters['email']),
++    ),
+     GoRoute(path: '/register', builder: (context, state) => const RegisterScreen()),
+     GoRoute(path: '/phone-auth', builder: (context, state) => const PhoneAuthScreen()),
+     GoRoute(path: '/device-sessions', builder: (context, state) => const DeviceSessionsScreen()),
+diff --git a/apps/pearl_mobile/lib/features/auth/presentation/login_screen.dart b/apps/pearl_mobile/lib/features/auth/presentation/login_screen.dart
+index 957ed29..9dca6da 100644
+--- a/apps/pearl_mobile/lib/features/auth/presentation/login_screen.dart
++++ b/apps/pearl_mobile/lib/features/auth/presentation/login_screen.dart
+@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ import 'package:go_router/go_router.dart';
+ 
++import 'auth_error_message.dart';
+ import 'auth_providers.dart';
+ 
+ class LoginScreen extends ConsumerStatefulWidget {
+-  const LoginScreen({super.key});
++  const LoginScreen({super.key, this.initialEmail});
++
++  final String? initialEmail;
+ 
+   @override
+   ConsumerState<LoginScreen> createState() => _LoginScreenState();
+@@ -17,6 +20,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
+   bool _busy = false;
+   String? _error;
+ 
++  @override
++  void initState() {
++    super.initState();
++    _email.text = widget.initialEmail ?? '';
++  }
++
++  @override
++  void didUpdateWidget(covariant LoginScreen oldWidget) {
++    super.didUpdateWidget(oldWidget);
++    if (widget.initialEmail != oldWidget.initialEmail) {
++      _email.text = widget.initialEmail ?? '';
++      _password.clear();
++      _error = null;
++    }
++  }
++
+   @override
+   void dispose() {
+     _email.dispose();
+@@ -25,15 +44,33 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
+   }
+ 
+   Future<void> _submit() async {
+-    setState(() { _busy = true; _error = null; });
++    final email = _email.text.trim();
++    if (!email.contains('@') || email.endsWith('@')) {
++      setState(() => _error = 'Enter the email address you registered with.');
++      return;
++    }
++    if (_password.text.isEmpty) {
++      setState(() => _error = 'Enter your password.');
++      return;
++    }
++
++    setState(() {
++      _busy = true;
++      _error = null;
++    });
++    final repository = ref.read(authRepositoryProvider);
+     try {
+-      await ref.read(authRepositoryProvider).signIn(
+-        email: _email.text,
+-        password: _password.text,
+-      );
++      await repository.signIn(email: email, password: _password.text);
+       if (mounted) context.go('/home');
+     } catch (error) {
+-      setState(() => _error = 'Sign-in failed. Check your details and try again.');
++      if (!mounted) return;
++      // Auth may have succeeded while the mandatory server-side device-session
++      // registration failed. Never call that a bad password or bypass the gate.
++      if (repository.currentUser != null) {
++        context.go('/session-setup');
++      } else {
++        setState(() => _error = AuthErrorMessage.signIn(error));
++      }
+     } finally {
+       if (mounted) setState(() => _busy = false);
+     }
+@@ -47,30 +84,51 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
+       children: [
+         const Icon(Icons.diamond_outlined, size: 56),
+         const SizedBox(height: 24),
+-        TextField(controller: _email, keyboardType: TextInputType.emailAddress,
+-          decoration: const InputDecoration(labelText: 'Email')),
++        TextField(
++          controller: _email,
++          enabled: !_busy,
++          keyboardType: TextInputType.emailAddress,
++          autofillHints: const [AutofillHints.email],
++          decoration: const InputDecoration(labelText: 'Email'),
++        ),
+         const SizedBox(height: 12),
+-        TextField(controller: _password, obscureText: true,
++        TextField(
++          controller: _password,
++          enabled: !_busy,
++          obscureText: true,
+           autofillHints: const [AutofillHints.password],
+-          decoration: const InputDecoration(labelText: 'Password')),
++          decoration: const InputDecoration(labelText: 'Password'),
++          onSubmitted: (_) {
++            if (!_busy) _submit();
++          },
++        ),
+         Align(
+           alignment: Alignment.centerRight,
+           child: TextButton(
+-            onPressed: () => context.push('/reset-password'),
++            onPressed: _busy ? null : () => context.push('/reset-password'),
+             child: const Text('Forgot password?'),
+           ),
+         ),
+         if (_error != null) ...[
+           const SizedBox(height: 12),
+-          Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
++          Text(
++            _error!,
++            style: TextStyle(color: Theme.of(context).colorScheme.error),
++          ),
+         ],
+         const SizedBox(height: 20),
+-        FilledButton(onPressed: _busy ? null : _submit,
+-          child: Text(_busy ? 'Please wait…' : 'Sign in')),
+-        TextButton(onPressed: () => context.go('/register'),
+-          child: const Text('Create an account')),
+-        TextButton(onPressed: () => context.push('/phone-auth'),
+-          child: const Text('Continue with phone number / recover by phone')),
++        FilledButton(
++          onPressed: _busy ? null : _submit,
++          child: Text(_busy ? 'Please wait…' : 'Sign in'),
++        ),
++        TextButton(
++          onPressed: _busy ? null : () => context.go('/register'),
++          child: const Text('Create an account'),
++        ),
++        TextButton(
++          onPressed: _busy ? null : () => context.push('/phone-auth'),
++          child: const Text('Continue with phone number / recover by phone'),
++        ),
+       ],
+     ),
+   );
+diff --git a/apps/pearl_mobile/lib/features/auth/presentation/register_screen.dart b/apps/pearl_mobile/lib/features/auth/presentation/register_screen.dart
+index 257bc9d..2e54455 100644
+--- a/apps/pearl_mobile/lib/features/auth/presentation/register_screen.dart
++++ b/apps/pearl_mobile/lib/features/auth/presentation/register_screen.dart
+@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ import 'package:go_router/go_router.dart';
+ 
++import 'auth_error_message.dart';
+ import 'auth_providers.dart';
+ 
+ class RegisterScreen extends ConsumerStatefulWidget {
+@@ -15,6 +16,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
+   final _email = TextEditingController();
+   final _password = TextEditingController();
+   bool _busy = false;
++  bool _confirmationRequired = false;
++  bool _resending = false;
+   String? _message;
+ 
+   @override
+@@ -25,54 +28,136 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
+   }
+ 
+   Future<void> _submit() async {
+-    setState(() { _busy = true; _message = null; });
++    final email = _email.text.trim();
++    if (!email.contains('@') || email.endsWith('@')) {
++      setState(() => _message = 'Enter a valid email address.');
++      return;
++    }
++    if (_password.text.length < 8) {
++      setState(
++        () => _message = 'Your password must contain at least 8 characters.',
++      );
++      return;
++    }
++
++    setState(() {
++      _busy = true;
++      _message = null;
++      _confirmationRequired = false;
++    });
++    final repository = ref.read(authRepositoryProvider);
+     try {
+-      final email = _email.text.trim();
+-      if (!email.contains('@') || email.endsWith('@')) {
+-        setState(() => _message = 'Enter a valid email address.');
+-        return;
+-      }
+-      if (_password.text.length < 8) {
+-        setState(() => _message = 'Your password must contain at least 8 characters.');
+-        return;
+-      }
+-      final response = await ref.read(authRepositoryProvider).register(
++      final response = await repository.register(
+         email: email,
+         password: _password.text,
+       );
+       if (response.session != null) {
+         if (mounted) context.go('/home');
+       } else {
+-        setState(() => _message = 'Account created. Check your email and confirm your address before signing in.');
++        // Email-confirmation-enabled projects deliberately return no session.
++        // Keep the user on this screen with explicit next steps; do not claim
++        // they are signed in or route around the device-session gate.
++        if (mounted) {
++          setState(() {
++            _confirmationRequired = true;
++            _message =
++                'Check $email for the confirmation link. After confirming, return here to sign in.';
++          });
++        }
++      }
++    } catch (error) {
++      if (!mounted) return;
++      // Supabase can establish an Auth session before device registration fails.
++      // Let the router send that account to the protected session-setup screen.
++      if (repository.currentUser != null) {
++        context.go('/session-setup');
++      } else {
++        setState(() => _message = AuthErrorMessage.signUp(error));
+       }
+-    } catch (_) {
+-      if (mounted) setState(() => _message = 'Registration failed. Check the details and try again.');
+     } finally {
+       if (mounted) setState(() => _busy = false);
+     }
+   }
+ 
++  Future<void> _resendConfirmation() async {
++    if (_busy || _resending) return;
++    final email = _email.text.trim();
++    setState(() {
++      _resending = true;
++      _message = null;
++    });
++    try {
++      await ref.read(authRepositoryProvider).resendEmailConfirmation(email);
++      if (mounted) {
++        setState(
++          () => _message = 'A new confirmation email was sent to $email.',
++        );
++      }
++    } catch (error) {
++      if (mounted) {
++        setState(() => _message = AuthErrorMessage.confirmation(error));
++      }
++    } finally {
++      if (mounted) setState(() => _resending = false);
++    }
++  }
++
++  void _goToSignIn() {
++    final email = _email.text.trim();
++    final target = email.isEmpty
++        ? Uri(path: '/login')
++        : Uri(path: '/login', queryParameters: {'email': email});
++    context.go(target.toString());
++  }
++
+   @override
+   Widget build(BuildContext context) => Scaffold(
+     appBar: AppBar(title: const Text('Create account')),
+     body: ListView(
+       padding: const EdgeInsets.all(24),
+       children: [
+-        TextField(controller: _email, keyboardType: TextInputType.emailAddress,
++        TextField(
++          controller: _email,
++          enabled: !_busy && !_confirmationRequired,
++          keyboardType: TextInputType.emailAddress,
+           autofillHints: const [AutofillHints.email],
+-          decoration: const InputDecoration(labelText: 'Email')),
++          decoration: const InputDecoration(labelText: 'Email'),
++        ),
+         const SizedBox(height: 12),
+-        TextField(controller: _password, obscureText: true,
++        TextField(
++          controller: _password,
++          enabled: !_busy && !_confirmationRequired,
++          obscureText: true,
+           autofillHints: const [AutofillHints.newPassword],
+-          decoration: const InputDecoration(labelText: 'Password (minimum 8 characters)')),
+-        const SizedBox(height: 20),
+-        FilledButton(onPressed: _busy ? null : _submit,
+-          child: Text(_busy ? 'Creating…' : 'Create account')),
+-        if (_message != null) Padding(
+-          padding: const EdgeInsets.only(top: 12),
+-          child: Text(_message!),
++          decoration: const InputDecoration(
++            labelText: 'Password (minimum 8 characters)',
++          ),
+         ),
+-        TextButton(onPressed: () => context.go('/login'), child: const Text('Back to sign in')),
++        const SizedBox(height: 20),
++        if (!_confirmationRequired)
++          FilledButton(
++            onPressed: _busy ? null : _submit,
++            child: Text(_busy ? 'Creating…' : 'Create account'),
++          ),
++        if (_message != null) ...[
++          const SizedBox(height: 12),
++          Text(_message!, textAlign: TextAlign.center),
++        ],
++        if (_confirmationRequired) ...[
++          const SizedBox(height: 8),
++          OutlinedButton(
++            onPressed: _resending ? null : _resendConfirmation,
++            child: Text(_resending ? 'Sending…' : 'Resend confirmation email'),
++          ),
++          FilledButton.tonal(
++            onPressed: _goToSignIn,
++            child: const Text('Continue to sign in'),
++          ),
++        ] else
++          TextButton(
++            onPressed: _busy ? null : _goToSignIn,
++            child: const Text('Back to sign in'),
++          ),
+       ],
+     ),
+   );
+diff --git a/apps/pearl_mobile/lib/features/auth/presentation/session_setup_screen.dart b/apps/pearl_mobile/lib/features/auth/presentation/session_setup_screen.dart
+index 50d836d..60963bc 100644
+--- a/apps/pearl_mobile/lib/features/auth/presentation/session_setup_screen.dart
++++ b/apps/pearl_mobile/lib/features/auth/presentation/session_setup_screen.dart
+@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
+ import 'package:supabase_flutter/supabase_flutter.dart';
+ 
+ import '../data/auth_repository.dart';
+-import '../../../core/session/session_registration_state.dart';
+ 
+ class SessionSetupScreen extends StatefulWidget {
+   const SessionSetupScreen({super.key});
+diff --git a/apps/pearl_mobile/lib/features/messaging/data/messaging_repository.dart b/apps/pearl_mobile/lib/features/messaging/data/messaging_repository.dart
+index 979358f..d88a04c 100644
+--- a/apps/pearl_mobile/lib/features/messaging/data/messaging_repository.dart
++++ b/apps/pearl_mobile/lib/features/messaging/data/messaging_repository.dart
+@@ -296,7 +296,7 @@ class MessagingRepository {
+   }) {
+     final channel = _client.channel(
+       'typing:$conversationId',
+-      const RealtimeChannelConfig(private: true),
++      opts: const RealtimeChannelConfig(private: true),
+     );
+     channel.onBroadcast(
+       event: 'typing',
+diff --git a/apps/pearl_mobile/lib/features/messaging/presentation/group_details_screen.dart b/apps/pearl_mobile/lib/features/messaging/presentation/group_details_screen.dart
+index 96302eb..4846cb4 100644
+--- a/apps/pearl_mobile/lib/features/messaging/presentation/group_details_screen.dart
++++ b/apps/pearl_mobile/lib/features/messaging/presentation/group_details_screen.dart
+@@ -56,7 +56,7 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
+       }).toList())),
+       actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel'))],
+     ));
+-    if (selected == null) return;
++    if (selected == null || !mounted) return;
+     final confirm = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+       title: const Text('Confirm ownership transfer'),
+       content: const Text('The selected member becomes the group owner. You will become an admin.'),
+diff --git a/apps/pearl_mobile/pubspec.yaml b/apps/pearl_mobile/pubspec.yaml
+index b39a6d4..6b3ad13 100644
+--- a/apps/pearl_mobile/pubspec.yaml
++++ b/apps/pearl_mobile/pubspec.yaml
+@@ -13,7 +13,7 @@ dependencies:
+   flutter_riverpod: ^2.6.1
+   go_router: ^15.1.2
+   supabase_flutter: ^2.10.3
+-  file_picker: ^8.1.7
++  file_picker: ^10.3.10
+   record: ^6.0.0
+   audioplayers: ^6.1.0
+   url_launcher: ^6.3.1
+diff --git a/apps/pearl_mobile/lib/features/auth/presentation/auth_error_message.dart b/apps/pearl_mobile/lib/features/auth/presentation/auth_error_message.dart
+new file mode 100644
+index 0000000..689d920
+--- /dev/null
++++ b/apps/pearl_mobile/lib/features/auth/presentation/auth_error_message.dart
+@@ -0,0 +1,36 @@
++import 'package:supabase_flutter/supabase_flutter.dart';
++
++/// Converts auth failures into useful, non-stack-trace UI messages.
++/// Supabase's AuthException.message is intentionally retained: GoTrue returns
++/// user-actionable reasons such as an unconfirmed email or a weak password.
++class AuthErrorMessage {
++  const AuthErrorMessage._();
++
++  static String signIn(Object error) => _message(
++    error,
++    fallback: 'Could not sign in. Check your connection and try again.',
++  );
++
++  static String signUp(Object error) => _message(
++    error,
++    fallback:
++        'Could not create your account. Check your connection and try again.',
++  );
++
++  static String confirmation(Object error) => _message(
++    error,
++    fallback:
++        'Could not resend the confirmation email. Check your connection and try again.',
++  );
++
++  static String _message(Object error, {required String fallback}) {
++    if (error is AuthRetryableFetchException) {
++      return 'Could not reach the authentication service. Check your internet connection and try again.';
++    }
++    if (error is AuthException) {
++      final message = error.message.trim();
++      return message.isEmpty ? fallback : message;
++    }
++    return fallback;
++  }
++}
+diff --git a/apps/pearl_mobile/test/features/auth/presentation/auth_error_message_test.dart b/apps/pearl_mobile/test/features/auth/presentation/auth_error_message_test.dart
+new file mode 100644
+index 0000000..4853f5a
+--- /dev/null
++++ b/apps/pearl_mobile/test/features/auth/presentation/auth_error_message_test.dart
+@@ -0,0 +1,37 @@
++import 'package:flutter_test/flutter_test.dart';
++import 'package:pearl_mobile/features/auth/presentation/auth_error_message.dart';
++import 'package:supabase_flutter/supabase_flutter.dart';
++
++void main() {
++  group('AuthErrorMessage', () {
++    test('shows actionable Supabase sign-in reasons', () {
++      expect(
++        AuthErrorMessage.signIn(const AuthException('Email not confirmed')),
++        'Email not confirmed',
++      );
++    });
++
++    test('maps retryable transport errors without exposing internals', () {
++      expect(
++        AuthErrorMessage.signIn(
++          AuthRetryableFetchException(message: 'socket failed'),
++        ),
++        'Could not reach the authentication service. Check your internet connection and try again.',
++      );
++    });
++
++    test('uses a safe fallback for unrelated exceptions', () {
++      expect(
++        AuthErrorMessage.signUp(Exception('implementation detail')),
++        'Could not create your account. Check your connection and try again.',
++      );
++    });
++
++    test('reports confirmation resend failures separately', () {
++      expect(
++        AuthErrorMessage.confirmation(const AuthException('Too many requests')),
++        'Too many requests',
++      );
++    });
++  });
++}
