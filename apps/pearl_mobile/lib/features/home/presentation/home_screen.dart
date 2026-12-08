@@ -1,6 +1,5 @@
-import 'package:flutter/material.dart';
-
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/widgets/pearl_bottom_navigation.dart';
 
@@ -107,7 +106,7 @@ class HomeScreen extends StatelessWidget {
             },
           ),
           const SizedBox(height: 18),
-          Card(color: const Color(0xFFFFF9E3), child: const Padding(padding: EdgeInsets.all(14), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.info_outline, color: Color(0xFF8A6A00)), SizedBox(width: 10), Expanded(child: Text('Pearl Unity is growing. Chats are available now; other modules are clearly marked as coming soon until their features are ready.'))]))),
+          const Card(color: Color(0xFFFFF9E3), child: Padding(padding: EdgeInsets.all(14), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.info_outline, color: Color(0xFF8A6A00)), SizedBox(width: 10), Expanded(child: Text('Pearl Unity is growing. Chats are available now; other modules are clearly marked as coming soon until their features are ready.'))]))),
         ],
       ),
     );

@@ -8,7 +8,6 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../routing/app_router.dart';
@@ -109,7 +108,9 @@ class PushNotificationService {
     final userId = client.auth.currentUser?.id;
     final sessionId = authSessionIdFromSession(client.auth.currentSession);
     if (userId == null || sessionId == null ||
-        !sessionRegistrationState.isReadyFor(userId, sessionId)) return;
+        !sessionRegistrationState.isReadyFor(userId, sessionId)) {
+      return;
+    }
     final platform = Platform.isAndroid ? 'android' : 'ios';
     await Supabase.instance.client.rpc('register_my_push_token', params: {
       'p_device_id': await deviceId(), 'p_platform': platform, 'p_token': token,

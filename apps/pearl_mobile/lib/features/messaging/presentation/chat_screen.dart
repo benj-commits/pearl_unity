@@ -4,9 +4,9 @@ import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:record/record.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -234,13 +234,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         await repository.deleteMessage(messageId);
       }
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.toString().contains('15 minutes')
-          ? 'Editing is available for 15 minutes after sending.'
-          : error.toString().contains('24 hours')
-            ? 'This message is older than the 24-hour deletion window.'
-            : 'Could not update this message. Please try again.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.toString().contains('15 minutes')
+            ? 'Editing is available for 15 minutes after sending.'
+            : error.toString().contains('24 hours')
+              ? 'This message is older than the 24-hour deletion window.'
+              : 'Could not update this message. Please try again.')),
+        );
+      }
     }
   }
 
@@ -265,9 +267,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('User blocked.')));
       context.go('/chats');
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not block this user. Please try again.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not block this user. Please try again.')),
+        );
+      }
     }
   }
 
@@ -303,15 +307,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       await ref.read(messagingRepositoryProvider).submitReport(
         targetType: targetType, targetId: targetId, reason: reason,
       );
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Report submitted. Our moderation team can review it.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Report submitted. Our moderation team can review it.')),
+        );
+      }
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.toString().contains('reporting limit')
-            ? 'You have reached the reporting limit. Try again later.'
-            : 'Could not submit the report. Please try again.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.toString().contains('reporting limit')
+              ? 'You have reached the reporting limit. Try again later.'
+              : 'Could not submit the report. Please try again.')),
+        );
+      }
     }
   }
 
@@ -672,7 +680,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                 padding: const EdgeInsets.only(top: 4),
                                 child: Text(
                                   message['deleted_at'] != null ? 'Deleted' : '${message['edited_at'] != null ? 'Edited · ' : ''}${seen ? 'Seen' : 'Sent'}',
-                                  style: TextStyle(color: Colors.white.withOpacity(.65), fontSize: 10)),
+                                  style: TextStyle(color: Colors.white.withValues(alpha: .65), fontSize: 10)),
                               ),
                             ],
                           ),
@@ -701,7 +709,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 child: _recording
                     ? Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-                        decoration: BoxDecoration(color: Colors.red.withOpacity(.08),
+                        decoration: BoxDecoration(color: Colors.red.withValues(alpha: .08),
                           borderRadius: BorderRadius.circular(24)),
                         child: const Row(children: [
                           Icon(Icons.fiber_manual_record, color: Colors.red, size: 15),

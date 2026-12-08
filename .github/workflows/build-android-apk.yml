@@ -1,5 +1,6 @@
 name: Build Android APK
 
+
 on:
   push:
     branches: [main]
@@ -8,8 +9,10 @@ on:
       - ".github/workflows/build-android-apk.yml"
   workflow_dispatch:
 
+
 permissions:
   contents: read
+
 
 jobs:
   build:
@@ -44,6 +47,45 @@ jobs:
           --output /dev/null
       - name: Generate Android runner
         run: flutter create --platforms=android --project-name pearl_mobile --org com.pearlunity .
+      - name: Enable core library desugaring
+        run: |
+          python3 - <<"PY"
+          from pathlib import Path
+          import re
+
+
+          candidates = [Path("android/app/build.gradle.kts"), Path("android/app/build.gradle")]
+          gradle_file = next((path for path in candidates if path.is_file()), None)
+          if gradle_file is None:
+              raise SystemExit("Generated Android app Gradle file not found")
+
+
+          is_kotlin = gradle_file.suffix == ".kts"
+          text = gradle_file.read_text()
+          flag = "isCoreLibraryDesugaringEnabled = true" if is_kotlin else "coreLibraryDesugaringEnabled true"
+          if "isCoreLibraryDesugaringEnabled" not in text and "coreLibraryDesugaringEnabled" not in text:
+              match = re.search(r"(?m)^([ \t]*)compileOptions[ \t]*\{[ \t]*$", text)
+              if match is None:
+                  raise SystemExit("Generated Gradle file has no compileOptions block")
+              text = text[:match.end()] + "\n" + match.group(1) + "    " + flag + text[match.end():]
+
+
+          if "desugar_jdk_libs" not in text:
+              match = re.search(r"(?m)^([ \t]*)dependencies[ \t]*\{[ \t]*$", text)
+              dependency = (
+                  "coreLibraryDesugaring(\"com.android.tools:desugar_jdk_libs:2.1.4\")"
+                  if is_kotlin
+                  else "coreLibraryDesugaring \"com.android.tools:desugar_jdk_libs:2.1.4\""
+              )
+              if match is None:
+                  text += "\ndependencies {\n    " + dependency + "\n}\n"
+              else:
+                  text = text[:match.end()] + "\n" + match.group(1) + "    " + dependency + text[match.end():]
+
+
+          gradle_file.write_text(text)
+          print(f"Enabled core library desugaring in {gradle_file}")
+          PY
       - run: flutter pub get
       - name: Build release APK
         run: >

@@ -296,7 +296,7 @@ class MessagingRepository {
   }) {
     final channel = _client.channel(
       'typing:$conversationId',
-      const RealtimeChannelConfig(private: true),
+      opts: const RealtimeChannelConfig(private: true),
     );
     channel.onBroadcast(
       event: 'typing',

@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'messaging_providers.dart';
 
@@ -56,15 +56,17 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
       }).toList())),
       actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel'))],
     ));
-    if (selected == null) return;
+    if (selected == null || !mounted) return;
     final confirm = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
       title: const Text('Confirm ownership transfer'),
       content: const Text('The selected member becomes the group owner. You will become an admin.'),
       actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
         FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Transfer'))],
     ));
-    if (confirm == true) await _run(() => ref.read(messagingRepositoryProvider)
-        .transferGroupOwnership(widget.conversationId, selected));
+    if (confirm == true) {
+      await _run(() => ref.read(messagingRepositoryProvider)
+          .transferGroupOwnership(widget.conversationId, selected));
+    }
   }
 
   Future<void> _remove(String userId, String name) async {
@@ -73,8 +75,10 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
       actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
         FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Remove'))],
     ));
-    if (confirm == true) await _run(() => ref.read(messagingRepositoryProvider)
-        .removeGroupMember(widget.conversationId, userId));
+    if (confirm == true) {
+      await _run(() => ref.read(messagingRepositoryProvider)
+          .removeGroupMember(widget.conversationId, userId));
+    }
   }
 
   Future<void> _run(Future<void> Function() action) async {
@@ -106,7 +110,11 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
             final name = (person['display_name'] as String?)?.trim();
             return CheckboxListTile(value: selected.contains(id), title: Text(name?.isNotEmpty == true ? name! : 'Pearl Unity user'),
               onChanged: (checked) => setDialogState(() {
-                if (checked == true) selected.add(id); else selected.remove(id);
+                if (checked == true) {
+                  selected.add(id);
+                } else {
+                  selected.remove(id);
+                }
               }));
           }).toList())),
         ])),
@@ -141,8 +149,8 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
           final canManage = myRole == 'owner' || myRole == 'admin';
           final isOwner = myRole == 'owner';
           return ListView(padding: const EdgeInsets.all(16), children: [
-            CircleAvatar(radius: 34, backgroundColor: const Color(0xFFF9D21B),
-              child: const Icon(Icons.groups_rounded, size: 34, color: Color(0xFF111111))),
+            const CircleAvatar(radius: 34, backgroundColor: Color(0xFFF9D21B),
+              child: Icon(Icons.groups_rounded, size: 34, color: Color(0xFF111111))),
             const SizedBox(height: 12),
             Center(child: Text(group['title'] as String? ?? 'Group', style: Theme.of(context).textTheme.headlineSmall)),
             if ((group['description'] as String? ?? '').isNotEmpty)
