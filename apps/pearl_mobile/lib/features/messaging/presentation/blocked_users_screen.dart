@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'messaging_providers.dart';
 
@@ -32,9 +32,11 @@ class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
         const SnackBar(content: Text('User unblocked.')),
       );
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not unblock this user. Try again.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not unblock this user. Try again.')),
+        );
+      }
     }
   }
 
