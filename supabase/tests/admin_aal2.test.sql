@@ -1,4 +1,3 @@
-/* Pearl Unity admin AAL2 safeguards. */
 -- Run after migrations 0001-0013 on a disposable local Supabase database.
 -- Synthetic claims deliberately have no auth.sessions/device_sessions rows:
 -- this suite tests the AAL2 requirement and the independent live-session gate.
