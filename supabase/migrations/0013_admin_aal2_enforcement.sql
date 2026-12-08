@@ -1,4 +1,3 @@
-/* Pearl Unity admin AAL2 safeguards. */
 -- Pearl Unity: require Supabase Auth AAL2 for every server-authorized admin path.
 -- Apply after migrations 0001-0012, only to a disposable/local development DB
 -- until the admin app supports MFA enrollment/challenge and coordinated rollout.
