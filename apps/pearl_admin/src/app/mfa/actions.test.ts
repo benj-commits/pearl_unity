@@ -15,7 +15,7 @@ function makeClient(overrides: Record<string, unknown> = {}) {
     auth: {
       getUser: vi.fn().mockResolvedValue({ data: { user: { id: "user-1" } }, error: null }),
       mfa: {
-        listFactors: vi.fn().mockResolvedValue({ data: { totp: [] }, error: null }),
+        listFactors: vi.fn().mockResolvedValue({ data: { all: [], totp: [] }, error: null }),
         enroll: vi.fn().mockResolvedValue({
           data: { id: "factor-new", totp: { qr_code: "data:image/svg+xml;utf-8,<svg/>", secret: "never-return-this" } },
           error: null,
@@ -51,7 +51,24 @@ describe("admin TOTP actions", () => {
 
   it("refuses to enroll over an existing verified factor", async () => {
     const client = makeClient({
-      listFactors: vi.fn().mockResolvedValue({ data: { totp: [{ id: "existing", status: "verified" }] }, error: null }),
+      listFactors: vi.fn().mockResolvedValue({
+        data: {
+          all: [{ id: "existing", factor_type: "totp", status: "verified" }],
+          totp: [{ id: "existing", factor_type: "totp", status: "verified" }],
+        },
+        error: null,
+      }),
+    });
+    expect(await beginTotpEnrollment()).toEqual({ ok: false });
+    expect(client.auth.mfa.enroll).not.toHaveBeenCalled();
+  });
+
+  it("refuses to create a second pending TOTP enrollment", async () => {
+    const client = makeClient({
+      listFactors: vi.fn().mockResolvedValue({
+        data: { all: [{ id: "pending", factor_type: "totp", status: "unverified" }], totp: [] },
+        error: null,
+      }),
     });
     expect(await beginTotpEnrollment()).toEqual({ ok: false });
     expect(client.auth.mfa.enroll).not.toHaveBeenCalled();
@@ -59,7 +76,13 @@ describe("admin TOTP actions", () => {
 
   it("challenges only a listed verified factor and requires AAL2 before redirect", async () => {
     const client = makeClient({
-      listFactors: vi.fn().mockResolvedValue({ data: { totp: [{ id: "factor-1", status: "verified" }] }, error: null }),
+      listFactors: vi.fn().mockResolvedValue({
+        data: {
+          all: [{ id: "factor-1", factor_type: "totp", status: "verified" }],
+          totp: [{ id: "factor-1", factor_type: "totp", status: "verified" }],
+        },
+        error: null,
+      }),
     });
     await expect(verifyTotpAction(formData("factor-1"))).rejects.toThrow("redirect:/dashboard");
     expect(client.auth.mfa.challenge).toHaveBeenCalledWith({ factorId: "factor-1" });
@@ -73,11 +96,31 @@ describe("admin TOTP actions", () => {
     expect(client.auth.mfa.challenge).not.toHaveBeenCalled();
   });
 
+  it("does not challenge an unverified factor via the sign-in verification action", async () => {
+    const client = makeClient({
+      listFactors: vi.fn().mockResolvedValue({
+        data: { all: [{ id: "pending", factor_type: "totp", status: "unverified" }], totp: [] },
+        error: null,
+      }),
+    });
+    await expect(verifyTotpAction(formData("pending"))).rejects.toThrow("redirect:/mfa?error=verify");
+    expect(client.auth.mfa.challenge).not.toHaveBeenCalled();
+  });
+
   it("only verifies an unverified factor during initial enrollment", async () => {
     const client = makeClient({
       listFactors: vi.fn()
-        .mockResolvedValueOnce({ data: { totp: [{ id: "factor-new", status: "unverified" }] }, error: null })
-        .mockResolvedValueOnce({ data: { totp: [{ id: "factor-new", status: "verified" }] }, error: null }),
+        .mockResolvedValueOnce({
+          data: { all: [{ id: "factor-new", factor_type: "totp", status: "unverified" }], totp: [] },
+          error: null,
+        })
+        .mockResolvedValueOnce({
+          data: {
+            all: [{ id: "factor-new", factor_type: "totp", status: "verified" }],
+            totp: [{ id: "factor-new", factor_type: "totp", status: "verified" }],
+          },
+          error: null,
+        }),
     });
     await expect(verifyEnrollmentAction(formData("factor-new"))).rejects.toThrow("redirect:/dashboard");
     expect(client.auth.mfa.verify).toHaveBeenCalledOnce();
