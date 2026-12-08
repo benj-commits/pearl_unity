@@ -23,7 +23,7 @@ jobs:
       - name: Checkout PR4 target
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.target_sha || github.sha }}
+          ref: ${{ inputs.target_sha || '438949699d9fd49b85aafb35edfb0409873b95ce' }}
 
       - name: Set up Flutter stable
         uses: subosito/flutter-action@v2
@@ -75,7 +75,7 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: pr4-web-build-${{ inputs.target_sha || github.sha }}
+          name: pr4-web-build-${{ inputs.target_sha || '438949699d9fd49b85aafb35edfb0409873b95ce' }}
           path: apps/pearl_mobile/build/web/
           if-no-files-found: error
           retention-days: 7
