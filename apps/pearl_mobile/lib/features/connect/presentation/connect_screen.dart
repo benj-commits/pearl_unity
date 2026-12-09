@@ -193,7 +193,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
               onChanged: _savingPrivacy ? null : _setDiscoverable,
               title: const Text('Let people find me', style: TextStyle(fontWeight: FontWeight.w800)),
               subtitle: const Text('When enabled, your username, display name and verified phone number can match searches.'),
-              activeColor: PearlTheme.yellow,
+              activeColor: PearlTheme.landscapeGreen,
               secondary: const Icon(Icons.privacy_tip_outlined),
             ),
           ),
