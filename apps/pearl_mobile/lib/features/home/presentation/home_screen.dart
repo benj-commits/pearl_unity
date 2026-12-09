@@ -160,87 +160,123 @@ class _UgandaWelcomeCard extends StatelessWidget {
 
   final VoidCallback onExplore;
 
+  static const _lakeImage =
+      'https://commons.wikimedia.org/wiki/Special:FilePath/Lake_Bunyonyi,_Uganda.jpg?width=1600';
+
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(21, 21, 21, 19),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [PearlTheme.black, Color(0xFF29251A), Color(0xFF3B3020)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
         borderRadius: BorderRadius.circular(27),
         boxShadow: const [
           BoxShadow(color: Color(0x22111111), blurRadius: 22, offset: Offset(0, 10)),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(9),
-                decoration: BoxDecoration(
-                  color: PearlTheme.yellow,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(Icons.diamond_outlined, color: PearlTheme.black, size: 22),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(27),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: Image.network(
+                _lakeImage,
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) =>
+                    const ColoredBox(color: PearlTheme.black),
               ),
-              const SizedBox(width: 11),
-              const Expanded(
-                child: Text(
-                  'PEARL UNITY',
-                  style: TextStyle(
-                    color: PearlTheme.yellow,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 2,
+            ),
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      PearlTheme.black.withValues(alpha: .88),
+                      PearlTheme.black.withValues(alpha: .56),
+                      const Color(0xFF17130D).withValues(alpha: .82),
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
                   ),
                 ),
               ),
-              const _UgandaFlagMark(),
-            ],
-          ),
-          const SizedBox(height: 25),
-          const Text(
-            'One world.\nOne connection.',
-            style: TextStyle(
-              color: PearlTheme.white,
-              fontSize: 29,
-              height: 1.08,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -.8,
             ),
-          ),
-          const SizedBox(height: 11),
-          const Text(
-            'Inspired by Uganda. Built for everyone.',
-            style: TextStyle(color: Color(0xFFD8D5CE), fontSize: 13, height: 1.4),
-          ),
-          const SizedBox(height: 22),
-          Row(
-            children: [
-              FilledButton(
-                onPressed: onExplore,
-                style: FilledButton.styleFrom(
-                  backgroundColor: PearlTheme.yellow,
-                  foregroundColor: PearlTheme.black,
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                ),
-                child: const Text('Start connecting'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(21, 21, 21, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(9),
+                        decoration: BoxDecoration(
+                          color: PearlTheme.yellow,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(Icons.diamond_outlined, color: PearlTheme.black, size: 22),
+                      ),
+                      const SizedBox(width: 11),
+                      const Expanded(
+                        child: Text(
+                          'PEARL UNITY',
+                          style: TextStyle(
+                            color: PearlTheme.yellow,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 2,
+                          ),
+                        ),
+                      ),
+                      const _UgandaFlagMark(),
+                    ],
+                  ),
+                  const SizedBox(height: 25),
+                  const Text(
+                    'One world.\\nOne connection.',
+                    style: TextStyle(
+                      color: PearlTheme.white,
+                      fontSize: 29,
+                      height: 1.08,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -.8,
+                    ),
+                  ),
+                  const SizedBox(height: 11),
+                  const Text(
+                    'Inspired by Uganda. Built for everyone.',
+                    style: TextStyle(color: Color(0xFFE7E3DA), fontSize: 13, height: 1.4),
+                  ),
+                  const SizedBox(height: 22),
+                  Row(
+                    children: [
+                      FilledButton(
+                        onPressed: onExplore,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: PearlTheme.yellow,
+                          foregroundColor: PearlTheme.black,
+                          padding: const EdgeInsets.symmetric(horizontal: 18),
+                        ),
+                        child: const Text('Start connecting'),
+                      ),
+                      const SizedBox(width: 12),
+                      const Text(
+                        'UGANDA 🇺🇬',
+                        style: TextStyle(color: Color(0xFFE9E5DC), fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 23),
+                  const _FlagStripe(),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Lake Bunyonyi, Uganda · Photo: flowcomm / Wikimedia Commons · CC BY 2.0',
+                    maxLines: 2,
+                    style: TextStyle(color: Color(0xFFD7D3CA), fontSize: 8, height: 1.3),
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
-              const Text(
-                'UGANDA 🇺🇬',
-                style: TextStyle(color: Color(0xFFE9E5DC), fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1),
-              ),
-            ],
-          ),
-          const SizedBox(height: 23),
-          const _FlagStripe(),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }
