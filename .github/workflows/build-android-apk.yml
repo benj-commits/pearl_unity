@@ -40,11 +40,36 @@ jobs:
             exit 1
           fi
       - name: Verify Supabase API access
-        run: >
-          curl --fail --silent --show-error
-          --header "apikey: $SUPABASE_ANON_KEY"
-          "$SUPABASE_URL/rest/v1/"
-          --output /dev/null
+        run: |
+          set -euo pipefail
+          endpoint="${SUPABASE_URL%/}/auth/v1/health"
+
+          valid_status="$(curl --silent --show-error --output /dev/null \
+            --write-out "%{http_code}" \
+            --connect-timeout 10 --max-time 30 \
+            --header "apikey: ${SUPABASE_ANON_KEY}" \
+            "$endpoint")"
+          if [[ "$valid_status" != "200" ]]; then
+            echo "::error::Supabase Auth health check rejected the configured public key (HTTP ${valid_status})."
+            exit 1
+          fi
+
+          for key_case in missing invalid; do
+            headers=()
+            if [[ "$key_case" == "invalid" ]]; then
+              headers+=(--header "apikey: invalid-test-key")
+            fi
+            status="$(curl --silent --show-error --output /dev/null \
+              --write-out "%{http_code}" \
+              --connect-timeout 10 --max-time 30 \
+              "${headers[@]}" "$endpoint")"
+            if [[ "$status" != "401" ]]; then
+              echo "::error::Supabase Auth health check did not reject the ${key_case} key as expected (HTTP ${status})."
+              exit 1
+            fi
+          done
+
+          echo "Supabase Auth health check accepted the configured key and rejected missing and invalid keys."
       - name: Generate Android runner
         run: flutter create --platforms=android --project-name pearl_mobile --org com.pearlunity .
       - name: Enable core library desugaring
@@ -73,9 +98,9 @@ jobs:
           if "desugar_jdk_libs" not in text:
               match = re.search(r"(?m)^([ \t]*)dependencies[ \t]*\{[ \t]*$", text)
               dependency = (
-                  "coreLibraryDesugaring(\"com.android.tools:desugar_jdk_libs:2.1.4\")"
+                  'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
                   if is_kotlin
-                  else "coreLibraryDesugaring \"com.android.tools:desugar_jdk_libs:2.1.4\""
+                  else 'coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"'
               )
               if match is None:
                   text += "\ndependencies {\n    " + dependency + "\n}\n"
