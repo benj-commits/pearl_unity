@@ -62,7 +62,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final title = displayName?.isNotEmpty == true
         ? displayName!
         : (email?.split('@').first ?? 'Pearl Unity member');
-    final initial = title.isNotEmpty ? title.characters.first.toUpperCase() : 'P';
+    final initial = title.isNotEmpty ? title.substring(0, 1).toUpperCase() : 'P';
 
     return Scaffold(
       appBar: AppBar(title: const Text('Your profile')),
