@@ -7,14 +7,14 @@ import 'package:material_ui/material_ui.dart';
 /// is reserved for occasional supporting accents.
 class PearlTheme {
   static const black = Color(0xFF111111);
-  static const yellow = Color(0xFFF5C400);
+  static const yellow = Color(0xFFF2C230);
   static const red = Color(0xFFD92732);
   static const white = Color(0xFFFFFFFF);
-  static const surface = Color(0xFFF6F5F1);
+  static const surface = Color(0xFFF5F3EC);
   static const muted = Color(0xFF737373);
   static const border = Color(0xFFE9E6DF);
-  static const heritageBlue = Color(0xFF244C91);
-  static const goldSoft = Color(0xFFFFF5CC);
+  static const heritageBlue = Color(0xFF244C91);\n  static const landscapeGreen = Color(0xFF2F684B);\n  static const greenSoft = Color(0xFFEAF1E8);\n  static const cream = Color(0xFFFFF9E9);
+  static const goldSoft = Color(0xFFFFF2C2);
   static const redSoft = Color(0xFFFCEBED);
 
   static ThemeData get light {
