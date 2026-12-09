@@ -93,7 +93,7 @@ class HomeScreen extends StatelessWidget {
                             Container(
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                color: available ? PearlTheme.goldSoft : const Color(0xFFF3F2EF),
+                                color: available ? PearlTheme.goldSoft : (item.name == 'Calls' || item.name == 'Communities' ? PearlTheme.greenSoft : PearlTheme.redSoft),
                                 borderRadius: BorderRadius.circular(14),
                               ),
                               child: Icon(item.icon, color: PearlTheme.black, size: 21),
