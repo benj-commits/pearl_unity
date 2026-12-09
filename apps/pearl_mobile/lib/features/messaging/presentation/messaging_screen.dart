@@ -13,6 +13,9 @@ class MessagingScreen extends ConsumerStatefulWidget {
 }
 
 class _MessagingScreenState extends ConsumerState<MessagingScreen> {
+  static const _chatGreen = Color(0xFF176B45);
+  static const _chatGreenSoft = Color(0xFFE8F4ED);
+
   final _search = TextEditingController();
   List<Map<String, dynamic>> _people = [];
   bool _searching = false;
@@ -44,7 +47,9 @@ class _MessagingScreenState extends ConsumerState<MessagingScreen> {
     try {
       final id = await ref.read(messagingRepositoryProvider)
           .startDirectConversation(person['id'] as String);
-      if (mounted) context.push('/chat/$id');
+      if (!mounted) return;
+      ref.invalidate(conversationsProvider);
+      await _openConversation(id, isDirect: true);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -52,6 +57,11 @@ class _MessagingScreenState extends ConsumerState<MessagingScreen> {
         );
       }
     }
+  }
+
+  Future<void> _openConversation(String id, {required bool isDirect}) async {
+    await context.push('/chat/$id');
+    if (mounted && isDirect) ref.invalidate(conversationsProvider);
   }
 
   @override
@@ -85,12 +95,14 @@ class _MessagingScreenState extends ConsumerState<MessagingScreen> {
             onChanged: _findPeople,
             decoration: InputDecoration(
               hintText: 'Find people by display name',
-              prefixIcon: const Icon(Icons.search),
+              filled: true,
+              fillColor: _chatGreenSoft,
+              prefixIcon: const Icon(Icons.search, color: _chatGreen),
               suffixIcon: _searching
                   ? const Padding(
                       padding: EdgeInsets.all(12),
                       child: SizedBox(width: 18, height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2)),
+                        child: CircularProgressIndicator(strokeWidth: 2, color: _chatGreen)),
                     )
                   : null,
             ),
@@ -99,14 +111,25 @@ class _MessagingScreenState extends ConsumerState<MessagingScreen> {
             Padding(padding: const EdgeInsets.all(8),
               child: Text(_searchError!, style: const TextStyle(color: Colors.red))),
           ..._people.map((person) => ListTile(
-            leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+            leading: const CircleAvatar(
+              backgroundColor: _chatGreenSoft,
+              foregroundColor: _chatGreen,
+              child: Icon(Icons.person_outline),
+            ),
             title: Text((person['display_name'] as String?)?.isNotEmpty == true
                 ? person['display_name'] as String : 'Pearl Unity user'),
             subtitle: Text(person['username'] == null ? 'Available to connect' : '@${person['username']}'),
             onTap: () => _openPerson(person),
           )),
           const SizedBox(height: 18),
-          Text('Your conversations', style: Theme.of(context).textTheme.titleLarge),
+          Row(children: [
+            const _UgandaFlagMotif(),
+            const SizedBox(width: 9),
+            Text('Your conversations', style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              color: _chatGreen,
+              fontWeight: FontWeight.w700,
+            )),
+          ]),
           const SizedBox(height: 8),
           conversations.when(
             loading: () => const Center(child: Padding(
@@ -125,17 +148,48 @@ class _MessagingScreenState extends ConsumerState<MessagingScreen> {
                         ((item['kind'] == 'direct') ? 'Direct conversation' : 'Group conversation');
                     return ListTile(
                       leading: CircleAvatar(
-                        backgroundColor: const Color(0xFFF9D21B),
+                        backgroundColor: _chatGreenSoft,
+                        foregroundColor: _chatGreen,
                         child: Icon(item['kind'] == 'group' ? Icons.groups : Icons.person),
                       ),
                       title: Text(title),
                       subtitle: Text(item['kind'] == 'group' ? 'Group chat' : 'Direct chat'),
-                      onTap: () => context.push('/chat/$id'),
+                      tileColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      onTap: () => _openConversation(id, isDirect: item['kind'] == 'direct'),
                       trailing: item['kind'] == 'group' ? const Icon(Icons.chevron_right) : null,
                     );
                   }).toList()),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _UgandaFlagMotif extends StatelessWidget {
+  const _UgandaFlagMotif();
+
+  static const _stripes = <Color>[
+    Color(0xFF111111), Color(0xFFF9D21B), Color(0xFFD92332),
+    Color(0xFF111111), Color(0xFFF9D21B), Color(0xFFD92332),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Ugandan flag',
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(3),
+        child: SizedBox(
+          width: 28,
+          height: 18,
+          child: Column(
+            children: _stripes.map((color) => Expanded(
+              child: ColoredBox(color: color, child: const SizedBox.expand()),
+            )).toList(),
+          ),
+        ),
       ),
     );
   }
