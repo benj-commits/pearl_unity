@@ -68,9 +68,11 @@ class HomeScreen extends StatelessWidget {
             itemBuilder: (context, index) {
               final item = _modules[index];
               final available = item.name == 'Chats' || item.name == 'Connect';
+              final accent = _moduleAccent(item.name);
               return Material(
-                color: PearlTheme.white,
+                color: PearlTheme.black,
                 borderRadius: BorderRadius.circular(21),
+                clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   borderRadius: BorderRadius.circular(21),
                   onTap: available
@@ -78,51 +80,82 @@ class HomeScreen extends StatelessWidget {
                       : () => ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(content: Text('${item.name} is planned for a future Pearl Unity release.')),
                           ),
-                  child: Container(
-                    padding: const EdgeInsets.all(15),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(21),
-                      border: Border.all(color: PearlTheme.border),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Image.network(
+                        _moduleScenery(item.name),
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) =>
+                            ColoredBox(color: accent),
+                      ),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              PearlTheme.black.withValues(alpha: .28),
+                              PearlTheme.black.withValues(alpha: .80),
+                            ],
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: available ? PearlTheme.goldSoft : (item.name == 'Calls' || item.name == 'Communities' ? PearlTheme.greenSoft : PearlTheme.redSoft),
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: Icon(item.icon, color: PearlTheme.black, size: 21),
-                            ),
-                            if (!available)
-                              const Text(
-                                'SOON',
-                                style: TextStyle(
-                                  fontSize: 9,
-                                  letterSpacing: .7,
-                                  fontWeight: FontWeight.w800,
-                                  color: PearlTheme.muted,
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: PearlTheme.white.withValues(alpha: .92),
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: Icon(item.icon, color: PearlTheme.black, size: 21),
                                 ),
-                              )
-                            else
-                              const Icon(Icons.arrow_outward, size: 17, color: PearlTheme.red),
+                                if (!available)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                                    decoration: BoxDecoration(
+                                      color: PearlTheme.white.withValues(alpha: .88),
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    child: const Text('SOON', style: TextStyle(
+                                      fontSize: 9, letterSpacing: .7,
+                                      fontWeight: FontWeight.w900, color: PearlTheme.black,
+                                    )),
+                                  )
+                                else
+                                  const Icon(Icons.arrow_outward, size: 18, color: PearlTheme.yellow),
+                              ],
+                            ),
+                            const Spacer(),
+                            Text(item.name, style: const TextStyle(
+                              color: PearlTheme.white,
+                              fontWeight: FontWeight.w900,
+                              fontSize: 16,
+                              shadows: [Shadow(color: PearlTheme.black, blurRadius: 8)],
+                            )),
+                            const SizedBox(height: 4),
+                            Text(
+                              item.description,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Color(0xFFF3F0E8),
+                                fontSize: 11,
+                                height: 1.25,
+                                shadows: [Shadow(color: PearlTheme.black, blurRadius: 8)],
+                              ),
+                            ),
                           ],
                         ),
-                        const Spacer(),
-                        Text(item.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-                        const SizedBox(height: 4),
-                        Text(
-                          item.description,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               );
@@ -152,6 +185,43 @@ class HomeScreen extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+
+String _moduleScenery(String name) {
+  const photos = {
+    'Chats': 'photo-1500530855697-b586d89ba3ee',
+    'Calls': 'photo-1470252649378-9c29740c9fa8',
+    'Moments': 'photo-1501785888041-af3ef285b470',
+    'Communities': 'photo-1441974231531-c6227db76b6e',
+    'Circles': 'photo-1470770841072-f978cf4d019e',
+    'Connect': 'photo-1500534623283-312aade485b7',
+    'Translate': 'photo-1518837695005-2083093ee35b',
+    'Pearl AI': 'photo-1519681393784-d120267933ba',
+    'Vault': 'photo-1500534314209-a25ddb2bd429',
+    'Pearl Lite': 'photo-1464822759023-fed622ff2c3b',
+  };
+  final photo = photos[name] ?? 'photo-1500530855697-b586d89ba3ee';
+  return 'https://images.unsplash.com/$photo?w=900&q=85&fit=crop';
+}
+
+Color _moduleAccent(String name) {
+  switch (name) {
+    case 'Calls':
+    case 'Communities':
+    case 'Circles':
+      return PearlTheme.landscapeGreen;
+    case 'Moments':
+    case 'Pearl AI':
+      return PearlTheme.heritageBlue;
+    case 'Vault':
+      return PearlTheme.black;
+    case 'Translate':
+    case 'Pearl Lite':
+      return PearlTheme.red;
+    default:
+      return PearlTheme.black;
   }
 }
 
