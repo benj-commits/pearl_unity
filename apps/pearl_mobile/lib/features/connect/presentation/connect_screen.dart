@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -61,12 +61,12 @@ class _ConnectScreenState extends State<ConnectScreen> {
 
   Future<void> _search(String value) async {
     if (value.length < 3) {
-      if (mounted) setState(() {
+      if (mounted) { setState(() {
         _query = value;
         _people = [];
         _loading = false;
         _error = null;
-      });
+      }); }
       return;
     }
     setState(() {
@@ -236,7 +236,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
               onChanged: _savingPrivacy ? null : _setDiscoverable,
               title: const Text('Let people find me', style: TextStyle(fontWeight: FontWeight.w800)),
               subtitle: const Text('When enabled, your username, display name and verified phone number can match searches.'),
-              activeColor: PearlTheme.landscapeGreen,
+              activeThumbColor: PearlTheme.landscapeGreen,
               secondary: const Icon(Icons.privacy_tip_outlined),
             ),
           ),
