@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 
 export async function inviteAdminAction(formData: FormData) {
-  const { supabase, user, role } = await requireAdmin();
+  const { user, role } = await requireAdmin();
   if (role !== "owner" && role !== "admin") redirect("/unauthorized");
 
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
@@ -21,7 +21,7 @@ export async function inviteAdminAction(formData: FormData) {
     redirect("/admin-management?error=configuration");
   }
 
-  // This client is created only inside a server action. Never expose the service key
+  // This client exists only inside a server action. Never expose the service key
   // through a NEXT_PUBLIC_ variable or import this module into client components.
   const adminClient = createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
@@ -42,8 +42,7 @@ export async function inviteAdminAction(formData: FormData) {
   }, { onConflict: "user_id" });
 
   if (roleError) {
-    // The invited account is deliberately not granted dashboard access unless the
-    // admin role write succeeds. An owner can safely retry after resolving the issue.
+    // No dashboard access is granted unless the admin role write succeeds.
     redirect("/admin-management?error=role");
   }
 
