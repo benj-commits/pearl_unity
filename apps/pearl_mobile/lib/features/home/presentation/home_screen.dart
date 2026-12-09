@@ -67,14 +67,14 @@ class HomeScreen extends StatelessWidget {
             ),
             itemBuilder: (context, index) {
               final item = _modules[index];
-              final available = item.name == 'Chats';
+              final available = item.name == 'Chats' || item.name == 'Connect';
               return Material(
                 color: PearlTheme.white,
                 borderRadius: BorderRadius.circular(21),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(21),
                   onTap: available
-                      ? () => context.push('/chats')
+                      ? () => context.push(item.name == 'Connect' ? '/connect' : '/chats')
                       : () => ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(content: Text('${item.name} is planned for a future Pearl Unity release.')),
                           ),
