@@ -318,7 +318,6 @@ class _FlagStripe extends StatelessWidget {
           ),
         ),
       );
-  }
 }
 
 class _Module {
