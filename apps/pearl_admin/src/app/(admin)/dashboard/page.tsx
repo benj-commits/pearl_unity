@@ -23,6 +23,21 @@ export default async function DashboardPage() {
         </div>
         <span className="environment-pill"><i /> Development</span>
       </div>
+
+      <section className="dashboard-hero" aria-label="Pearl Unity brand welcome">
+        <div className="dashboard-hero-content">
+          <span className="dashboard-hero-kicker">INSPIRED BY UGANDA · BUILT FOR EVERYONE</span>
+          <h2>One world.<br />One connection.</h2>
+          <p>Welcome to the Pearl Unity operations space.</p>
+          <div className="dashboard-flag" aria-label="Ugandan flag colours">
+            <span /><span /><span /><span /><span /><span />
+          </div>
+        </div>
+        <div className="dashboard-hero-credit">
+          Lake Bunyonyi, Uganda · Photo: flowcomm / Wikimedia Commons · CC BY 2.0
+        </div>
+      </section>
+
       <div className="cards">
         {stats.map(([label, value], index) => <article className="card" key={label}>
           <span className={`stat-mark stat-${index}`} aria-hidden="true" />

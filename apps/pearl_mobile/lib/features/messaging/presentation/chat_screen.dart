@@ -11,6 +11,7 @@ import 'package:record/record.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/theme/pearl_theme.dart';
 import 'messaging_providers.dart';
 
 class ChatScreen extends ConsumerStatefulWidget {
@@ -583,7 +584,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final repository = ref.watch(messagingRepositoryProvider);
     final currentUser = repository.currentUserId;
     return Scaffold(
-      appBar: AppBar(title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      backgroundColor: PearlTheme.surface,
+      appBar: AppBar(
+        backgroundColor: PearlTheme.white,
+        surfaceTintColor: Colors.transparent,
+        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(_chatTitle),
         if (_peerTyping) Text('typing…', style: Theme.of(context).textTheme.labelSmall)
         else if (!_isGroup && _peerProfile != null) Text(
@@ -611,7 +616,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       body: Column(children: [
         if (_pendingCount > 0)
           Material(
-            color: const Color(0xFFFFF3C4),
+            color: PearlTheme.goldSoft,
             child: ListTile(
               dense: true,
               leading: const Icon(Icons.cloud_upload_outlined, color: Color(0xFF6D5200)),
@@ -662,9 +667,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                           margin: const EdgeInsets.symmetric(vertical: 5),
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                           decoration: BoxDecoration(
-                            color: mine ? const Color(0xFF111111) : Colors.white,
+                            color: mine ? PearlTheme.black : PearlTheme.white,
                             borderRadius: BorderRadius.circular(17),
-                            border: mine ? null : Border.all(color: const Color(0xFFE7E7E7)),
+                            border: mine ? null : Border.all(color: PearlTheme.border),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.end,
@@ -695,7 +700,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         ),
         if (_error != null)
           Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            child: Text(_error!, style: const TextStyle(color: Colors.red))),
+            child: Text(_error!, style: const TextStyle(color: PearlTheme.red))),
         SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(8, 7, 8, 10),
@@ -709,10 +714,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 child: _recording
                     ? Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-                        decoration: BoxDecoration(color: Colors.red.withValues(alpha: .08),
+                        decoration: BoxDecoration(color: PearlTheme.redSoft,
                           borderRadius: BorderRadius.circular(24)),
                         child: const Row(children: [
-                          Icon(Icons.fiber_manual_record, color: Colors.red, size: 15),
+                          Icon(Icons.fiber_manual_record, color: PearlTheme.red, size: 15),
                           SizedBox(width: 8),
                           Text('Recording voice note…'),
                         ]),
@@ -722,7 +727,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         minLines: 1,
                         maxLines: 5,
                         maxLength: 10000,
-                        decoration: const InputDecoration(hintText: 'Write a message', counterText: ''),
+                        decoration: InputDecoration(
+                          hintText: 'Write a message',
+                          counterText: '',
+                          filled: true,
+                          fillColor: PearlTheme.white,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: const BorderSide(color: PearlTheme.yellow, width: 1.5)),
+                        ),
                         onChanged: _onComposerChanged,
                         onSubmitted: (_) => _send(),
                       ),

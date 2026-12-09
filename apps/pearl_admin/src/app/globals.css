@@ -1,12 +1,12 @@
 :root {
   color-scheme: light;
   --pearl-black: #111111;
-  --pearl-yellow: #f9d21b;
-  --pearl-red: #d92332;
+  --pearl-yellow: #f5c400;
+  --pearl-red: #d92732;
   --pearl-white: #ffffff;
   --pearl-muted: #747474;
-  --pearl-bg: #f5f6f4;
-  --pearl-line: #e8eae7;
+  --pearl-bg: #f6f5f1;
+  --pearl-line: #e9e6df;
   --pearl-soft: #fff8dc;
   --shadow: 0 10px 30px rgba(17,17,17,.045);
 }
@@ -94,3 +94,38 @@ tbody tr:hover { background: #fffdf4; }
 .login-label { display:grid; gap:7px; font-size:12px; font-weight:700; }
 .login-label .input { margin-top:0; }
 .login-footnote { color:var(--pearl-muted); font-size:10px; line-height:1.6; }
+
+
+/* Pearl Unity Uganda-inspired dashboard */
+.dashboard-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 250px;
+  margin: 0 0 20px;
+  padding: clamp(23px,4vw,38px);
+  display: flex;
+  align-items: center;
+  border-radius: 22px;
+  color: white;
+  background-image:
+    linear-gradient(100deg, rgba(12,13,12,.91) 0%, rgba(17,17,17,.69) 48%, rgba(17,17,17,.22) 100%),
+    url("https://commons.wikimedia.org/wiki/Special:FilePath/Lake_Bunyonyi,_Uganda.jpg?width=1600");
+  background-position: center 48%;
+  background-size: cover;
+  box-shadow: 0 14px 34px rgba(17,17,17,.12);
+}
+.dashboard-hero-content { position: relative; z-index: 1; max-width: 560px; }
+.dashboard-hero-kicker { color: var(--pearl-yellow); font-size: 9px; font-weight: 850; letter-spacing: 1.8px; }
+.dashboard-hero h2 { margin: 13px 0 8px; font-size: clamp(27px,4vw,40px); line-height: 1.02; letter-spacing: -1.4px; }
+.dashboard-hero p { margin: 0; color: rgba(255,255,255,.82); font-size: 13px; }
+.dashboard-flag { display: flex; width: 126px; height: 5px; overflow: hidden; border-radius: 8px; margin-top: 22px; }
+.dashboard-flag span { flex: 1; }
+.dashboard-flag span:nth-child(6n+1), .dashboard-flag span:nth-child(6n+4) { background: #111; }
+.dashboard-flag span:nth-child(6n+2), .dashboard-flag span:nth-child(6n+5) { background: #f5c400; }
+.dashboard-flag span:nth-child(6n+3), .dashboard-flag span:nth-child(6n+6) { background: #d92732; }
+.dashboard-hero-credit { position: absolute; z-index: 1; right: 13px; bottom: 10px; color: rgba(255,255,255,.72); font-size: 8px; text-align: right; }
+@media (max-width:560px) {
+  .dashboard-hero { min-height: 225px; padding: 22px 19px 35px; border-radius: 17px; background-position: 58% center; }
+  .dashboard-hero-credit { left: 19px; right: 19px; text-align: left; font-size: 7px; }
+}
