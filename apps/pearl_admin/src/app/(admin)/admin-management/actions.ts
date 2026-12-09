@@ -15,19 +15,19 @@ export async function inviteAdminAction(formData: FormData) {
   }
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  // Prefer the current Supabase secret key; accept the legacy service-role
+  // key during migration. Both are server-only credentials.
+  const secretKey = process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
-  if (!supabaseUrl || !serviceRoleKey || !siteUrl) {
+  if (!supabaseUrl || !secretKey || !siteUrl) {
     redirect("/admin-management?error=configuration");
   }
 
-  // This client exists only inside a server action. Never expose the service key
-  // through a NEXT_PUBLIC_ variable or import this module into client components.
-  const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+  const adminClient = createClient(supabaseUrl, secretKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  const redirectTo = new URL("/auth/callback?next=/dashboard", siteUrl).toString();
+  const redirectTo = new URL("/auth/confirm?next=/dashboard", siteUrl).toString();
   const { data, error } = await adminClient.auth.admin.inviteUserByEmail(email, {
     redirectTo,
     data: { invited_as: "pearl_unity_admin" },
@@ -41,10 +41,7 @@ export async function inviteAdminAction(formData: FormData) {
     created_by: user.id,
   }, { onConflict: "user_id" });
 
-  if (roleError) {
-    // No dashboard access is granted unless the admin role write succeeds.
-    redirect("/admin-management?error=role");
-  }
+  if (roleError) redirect("/admin-management?error=role");
 
   const { error: auditError } = await adminClient.from("admin_audit_logs").insert({
     actor_id: user.id,
