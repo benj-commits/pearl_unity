@@ -231,7 +231,7 @@ class _UgandaWelcomeCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 25),
                   const Text(
-                    'One world.\\nOne connection.',
+                    'One world.\nOne connection.',
                     style: TextStyle(
                       color: PearlTheme.white,
                       fontSize: 29,
