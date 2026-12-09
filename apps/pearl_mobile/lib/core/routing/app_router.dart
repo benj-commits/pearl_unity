@@ -11,6 +11,7 @@ import '../../features/auth/presentation/register_screen.dart';
 import '../../features/auth/presentation/phone_auth_screen.dart';
 import '../../features/auth/presentation/device_sessions_screen.dart';
 import '../../features/auth/presentation/session_setup_screen.dart';
+import '../../features/connect/presentation/connect_screen.dart';
 import '../session/session_registration_state.dart';
 import '../session/auth_session_claim.dart';
 import '../../features/home/presentation/home_screen.dart';
@@ -64,6 +65,7 @@ final appRouter = GoRouter(
   },
   routes: [
     GoRoute(path: '/home', builder: (context, state) => const HomeScreen()),
+    GoRoute(path: '/connect', builder: (context, state) => const ConnectScreen()),
     GoRoute(path: '/chats', builder: (context, state) => const MessagingScreen()),
     GoRoute(path: '/notifications', builder: (context, state) => const NotificationsScreen()),
     GoRoute(path: '/groups/new', builder: (context, state) => const GroupCreateScreen()),
