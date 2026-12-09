@@ -13,8 +13,8 @@ class MessagingScreen extends ConsumerStatefulWidget {
 }
 
 class _MessagingScreenState extends ConsumerState<MessagingScreen> {
-  static const _chatGreen = Color(0xFF176B45);
-  static const _chatGreenSoft = Color(0xFFE8F4ED);
+  static const _chatGreen = Color(0xFF111111);
+  static const _chatGreenSoft = Color(0xFFFFF5CC);
 
   final _search = TextEditingController();
   List<Map<String, dynamic>> _people = [];
@@ -94,9 +94,9 @@ class _MessagingScreenState extends ConsumerState<MessagingScreen> {
             controller: _search,
             onChanged: _findPeople,
             decoration: InputDecoration(
-              hintText: 'Find people by display name',
+              hintText: 'Search people by name',
               filled: true,
-              fillColor: _chatGreenSoft,
+              fillColor: Colors.white,
               prefixIcon: const Icon(Icons.search, color: _chatGreen),
               suffixIcon: _searching
                   ? const Padding(
@@ -171,8 +171,8 @@ class _UgandaFlagMotif extends StatelessWidget {
   const _UgandaFlagMotif();
 
   static const _stripes = <Color>[
-    Color(0xFF111111), Color(0xFFF9D21B), Color(0xFFD92332),
-    Color(0xFF111111), Color(0xFFF9D21B), Color(0xFFD92332),
+    Color(0xFF111111), Color(0xFFF5C400), Color(0xFFD92732),
+    Color(0xFF111111), Color(0xFFF5C400), Color(0xFFD92732),
   ];
 
   @override
