@@ -153,18 +153,61 @@ class _ConnectScreenState extends State<ConnectScreen> {
               color: PearlTheme.black,
               borderRadius: BorderRadius.circular(24),
             ),
-            child: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Stack(
               children: [
-                Icon(Icons.people_alt_outlined, color: PearlTheme.yellow, size: 30),
-                SizedBox(height: 13),
-                Text('Find your people.', style: TextStyle(
-                  color: Colors.white, fontSize: 25, fontWeight: FontWeight.w900,
-                )),
-                SizedBox(height: 7),
-                Text(
-                  'Search by username or verified phone number. Your email address is never shown.',
-                  style: TextStyle(color: Color(0xFFE8E5DE), height: 1.45),
+                Positioned.fill(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(24),
+                    child: Image.network(
+                      'https://commons.wikimedia.org/wiki/Special:FilePath/Lake_Bunyonyi,_Uganda.jpg?width=1200',
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) =>
+                          const ColoredBox(color: PearlTheme.landscapeGreen),
+                    ),
+                  ),
+                ),
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(24),
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          PearlTheme.black.withValues(alpha: .84),
+                          PearlTheme.landscapeGreen.withValues(alpha: .78),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.people_alt_outlined, color: PearlTheme.yellow, size: 29),
+                        Spacer(),
+                        Text('UGANDA 🇺🇬', style: TextStyle(
+                          color: Colors.white70, fontSize: 10,
+                          fontWeight: FontWeight.w800, letterSpacing: 1.2,
+                        )),
+                      ],
+                    ),
+                    SizedBox(height: 17),
+                    Text('Find your people.', style: TextStyle(
+                      color: Colors.white, fontSize: 25, fontWeight: FontWeight.w900,
+                    )),
+                    SizedBox(height: 7),
+                    Text(
+                      'Search by username or verified phone number. Your email address is never shown.',
+                      style: TextStyle(color: Color(0xFFF3F0E8), height: 1.45),
+                    ),
+                    SizedBox(height: 12),
+                    Text('INSPIRED BY UGANDA · CONNECTED TO THE WORLD',
+                      style: TextStyle(color: PearlTheme.yellow, fontSize: 9,
+                        letterSpacing: 1.1, fontWeight: FontWeight.w800)),
+                  ],
                 ),
               ],
             ),
