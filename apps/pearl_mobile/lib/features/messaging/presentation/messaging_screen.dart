@@ -90,6 +90,44 @@ class _MessagingScreenState extends ConsumerState<MessagingScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFF171717), Color(0xFF34302A)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF5C400),
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  child: const Icon(Icons.forum_rounded, color: Colors.black, size: 25),
+                ),
+                const SizedBox(width: 13),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Stay close, wherever you are',
+                        style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800)),
+                      SizedBox(height: 4),
+                      Text('Find people and continue your conversations.',
+                        style: TextStyle(color: Color(0xFFE3DED3), fontSize: 12, height: 1.35)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
           TextField(
             controller: _search,
             onChanged: _findPeople,
