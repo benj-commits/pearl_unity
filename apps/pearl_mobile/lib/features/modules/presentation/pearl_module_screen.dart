@@ -34,6 +34,7 @@ class _PearlModuleScreenState extends State<PearlModuleScreen> {
   bool _lowData = true;
   bool _autoDownload = false;
   bool _textOnly = false;
+  String _momentVisibility = 'public';
 
   String get _userId => _client.auth.currentUser!.id;
 
@@ -118,7 +119,7 @@ class _PearlModuleScreenState extends State<PearlModuleScreen> {
       'user_id': _userId,
       'caption': caption,
       'media_type': 'text',
-      'visibility': 'public',
+      'visibility': _momentVisibility,
       'expires_at': DateTime.now().toUtc().add(const Duration(hours: 24)).toIso8601String(),
     });
     _input.clear();
@@ -137,7 +138,7 @@ class _PearlModuleScreenState extends State<PearlModuleScreen> {
     await _client.from('community_members').insert({
       'community_id': row['id'],
       'user_id': _userId,
-      'member_role': 'owner',
+      'member_role': 'member',
     });
     _input.clear();
     _secondary.clear();
@@ -166,6 +167,45 @@ class _PearlModuleScreenState extends State<PearlModuleScreen> {
       'community_id': id,
       'user_id': _userId,
       'member_role': 'member',
+    });
+  }
+
+
+  Future<void> _addCircleMember(String circleId) async {
+    final controller = TextEditingController();
+    final username = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Add someone to your circle'),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(labelText: 'Username'),
+          autofocus: true,
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()), child: const Text('Find')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (username == null || username.length < 3) return;
+    await _run(() async {
+      final people = await _client.rpc('search_discoverable_people', params: {'search_term': username}) as List;
+      Map<String, dynamic>? match;
+      for (final row in people) {
+        final candidate = Map<String, dynamic>.from(row as Map);
+        if ((candidate['username'] as String?)?.toLowerCase() == username.toLowerCase()) {
+          match = candidate;
+          break;
+        }
+      }
+      if (match == null) throw const FormatException('No discoverable user with that exact username was found.');
+      await _client.from('circle_members').insert({
+        'circle_id': circleId,
+        'user_id': match['user_id'],
+        'member_role': 'member',
+      });
     });
   }
 
@@ -226,9 +266,19 @@ class _PearlModuleScreenState extends State<PearlModuleScreen> {
     if (bytes.length > 50 * 1024 * 1024) throw Exception('Vault files must be 50 MB or smaller.');
     final safeName = file.name.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
     final path = '$_userId/${DateTime.now().microsecondsSinceEpoch}_$safeName';
+    final extension = file.extension?.toLowerCase();
+    final mimeType = file.mimeType ?? switch (extension) {
+      'jpg' || 'jpeg' => 'image/jpeg',
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      'pdf' => 'application/pdf',
+      'txt' => 'text/plain',
+      'zip' => 'application/zip',
+      _ => 'application/octet-stream',
+    };
     await _client.storage.from('pearl-vault').uploadBinary(
       path, bytes,
-      fileOptions: FileOptions(contentType: file.mimeType ?? 'application/octet-stream', upsert: false),
+      fileOptions: FileOptions(contentType: mimeType, upsert: false),
     );
     try {
       await _client.from('vault_files').insert({
@@ -338,6 +388,16 @@ class _PearlModuleScreenState extends State<PearlModuleScreen> {
       case 'Moments':
         return [
           _field('Share a text moment (expires after 24 hours)', _input, lines: 3),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            value: _momentVisibility,
+            decoration: const InputDecoration(labelText: 'Who can see this moment?'),
+            items: const [
+              DropdownMenuItem(value: 'public', child: Text('Everyone on Pearl Unity')),
+              DropdownMenuItem(value: 'private', child: Text('Only me')),
+            ],
+            onChanged: (value) => setState(() => _momentVisibility = value ?? 'public'),
+          ),
           const SizedBox(height: 10),
           _action('Share moment', _createMoment, icon: Icons.send),
           const SizedBox(height: 22),
@@ -402,7 +462,13 @@ class _PearlModuleScreenState extends State<PearlModuleScreen> {
             leading: const CircleAvatar(backgroundColor: PearlTheme.goldSoft, child: Icon(Icons.hub, color: PearlTheme.black)),
             title: Text(item['name'] as String),
             subtitle: Text(item['description'] as String? ?? 'Private circle'),
-            trailing: const Icon(Icons.lock_outline),
+            trailing: IconButton(
+              tooltip: 'Add member',
+              icon: const Icon(Icons.person_add_alt_1),
+              onPressed: item['owner_id'] == _userId
+                  ? () => _addCircleMember(item['id'] as String)
+                  : null,
+            ),
           ))),
         ];
       case 'Translate':
