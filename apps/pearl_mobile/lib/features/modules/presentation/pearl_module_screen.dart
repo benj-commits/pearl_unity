@@ -213,8 +213,15 @@ class _PearlModuleScreenState extends State<PearlModuleScreen> {
     final query = _input.text.trim();
     if (query.length < 3) throw const FormatException('Enter a username with at least 3 characters.');
     final found = await _client.rpc('search_discoverable_people', params: {'search_term': query}) as List;
-    if (found.isEmpty) throw const FormatException('No discoverable user found.');
-    final target = Map<String, dynamic>.from(found.first as Map);
+    Map<String, dynamic>? target;
+    for (final row in found) {
+      final candidate = Map<String, dynamic>.from(row as Map);
+      if ((candidate['username'] as String?)?.toLowerCase() == query.replaceFirst(RegExp(r'^@'), '').toLowerCase()) {
+        target = candidate;
+        break;
+      }
+    }
+    if (target == null) throw const FormatException('No discoverable user with that exact username was found.');
     if (target['user_id'] == _userId) throw const FormatException('You cannot call yourself.');
     await _client.from('call_sessions').insert({
       'caller_id': _userId,
