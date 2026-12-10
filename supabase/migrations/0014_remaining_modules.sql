@@ -115,8 +115,10 @@ using (public.is_circle_member(circle_id));
 drop policy if exists "circle_members_add_owner" on public.circle_members;
 create policy "circle_members_add_owner" on public.circle_members for insert to authenticated
 with check (
-  user_id = (select auth.uid())
-  or exists (select 1 from public.circles c where c.id = circle_id and c.owner_id = (select auth.uid()))
+  exists (
+    select 1 from public.circles c
+    where c.id = circle_id and c.owner_id = (select auth.uid())
+  )
 );
 drop policy if exists "circle_members_remove_owner_or_self" on public.circle_members;
 create policy "circle_members_remove_owner_or_self" on public.circle_members for delete to authenticated
