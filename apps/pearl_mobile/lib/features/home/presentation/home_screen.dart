@@ -115,20 +115,7 @@ class HomeScreen extends StatelessWidget {
                                   ),
                                   child: Icon(item.icon, color: PearlTheme.black, size: 21),
                                 ),
-                                if (false)
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                                    decoration: BoxDecoration(
-                                      color: PearlTheme.white.withValues(alpha: .88),
-                                      borderRadius: BorderRadius.circular(20),
-                                    ),
-                                    child: const Text('SOON', style: TextStyle(
-                                      fontSize: 9, letterSpacing: .7,
-                                      fontWeight: FontWeight.w900, color: PearlTheme.black,
-                                    )),
-                                  )
-                                else
-                                  const Icon(Icons.arrow_outward, size: 18, color: PearlTheme.yellow),
+                                const Icon(Icons.arrow_outward, size: 18, color: PearlTheme.yellow),
                               ],
                             ),
                             const Spacer(),
