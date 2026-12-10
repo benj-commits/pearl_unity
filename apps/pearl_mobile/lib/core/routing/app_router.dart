@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../features/auth/presentation/login_screen.dart';
+import '../../features/auth/presentation/profile_screen.dart';
 import '../../features/auth/presentation/password_reset_screen.dart';
 import '../../features/auth/presentation/account_security_screen.dart';
 import '../../features/auth/presentation/register_screen.dart';
@@ -64,6 +65,7 @@ final appRouter = GoRouter(
   },
   routes: [
     GoRoute(path: '/home', builder: (context, state) => const HomeScreen()),
+    GoRoute(path: '/profile', builder: (context, state) => const ProfileScreen()),
     GoRoute(path: '/chats', builder: (context, state) => const MessagingScreen()),
     GoRoute(path: '/notifications', builder: (context, state) => const NotificationsScreen()),
     GoRoute(path: '/groups/new', builder: (context, state) => const GroupCreateScreen()),

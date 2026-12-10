@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/widgets/pearl_auth_header.dart';
 import 'auth_providers.dart';
 
 class PasswordResetScreen extends ConsumerStatefulWidget {
@@ -61,11 +62,10 @@ class _PasswordResetScreenState extends ConsumerState<PasswordResetScreen> {
         body: ListView(
           padding: const EdgeInsets.all(24),
           children: [
-            const Icon(Icons.lock_reset, size: 56),
-            const SizedBox(height: 16),
-            Text('Recover your account', style: Theme.of(context).textTheme.headlineSmall),
-            const SizedBox(height: 8),
-            const Text('Enter the email address linked to your Pearl Unity account. We will send a secure password reset link if the account exists.'),
+            const PearlAuthHeader(
+              title: 'Recover your account',
+              subtitle: 'Enter the email address linked to your account. We will send a secure reset link if the account exists.',
+            ),
             const SizedBox(height: 20),
             TextField(
               controller: _email,

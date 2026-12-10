@@ -74,6 +74,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   @override
   Widget build(BuildContext context) {
     final notifications = ref.watch(notificationsStreamProvider);
+    final unreadCount = notifications.valueOrNull
+        ?.where((item) => item['read_at'] == null).length ?? 0;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Notifications'),
@@ -81,10 +83,45 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       ),
       bottomNavigationBar: const PearlBottomNavigation(currentIndex: 2),
       body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
         children: [
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: const Color(0xFF171717),
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF5C400),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Icon(Icons.notifications_active_outlined, color: Colors.black),
+                ),
+                const SizedBox(width: 13),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Your Pearl updates',
+                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
+                      const SizedBox(height: 4),
+                      Text(unreadCount.toString() + ' unread notifications',
+                        style: const TextStyle(color: Color(0xFFE3DED3), fontSize: 12)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-            child: Text('Notification preferences', style: Theme.of(context).textTheme.titleMedium),
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text('Notification preferences', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
           ),
           SwitchListTile(
             title: const Text('Direct messages'),
@@ -105,8 +142,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           ),
           const Divider(height: 28),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text('Group invitations', style: Theme.of(context).textTheme.titleMedium),
+            padding: const EdgeInsets.only(top: 20, bottom: 4),
+            child: Text('Group invitations', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
           ),
           FutureBuilder<List<Map<String, dynamic>>>(
             future: ref.read(messagingRepositoryProvider).loadPendingGroupInvitations(),
@@ -144,8 +181,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           ),
           const Divider(height: 28),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text('Recent activity', style: Theme.of(context).textTheme.titleMedium),
+            padding: const EdgeInsets.only(top: 20, bottom: 4),
+            child: Text('Recent activity', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
           ),
           notifications.when(
             loading: () => const Padding(padding: EdgeInsets.all(28), child: Center(child: CircularProgressIndicator())),
