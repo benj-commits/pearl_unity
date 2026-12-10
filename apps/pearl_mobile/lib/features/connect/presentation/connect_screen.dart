@@ -46,7 +46,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
       if (userId == null) return;
       final row = await _client.from('profiles')
           .select('is_discoverable').eq('id', userId).maybeSingle();
-      if (!mounted || row == null) return;
+      if (!mounted || row == null) { return; }
       setState(() => _discoverable = row['is_discoverable'] == true);
     } catch (_) {
       if (mounted) setState(() => _error = 'Could not load your discovery settings.');
