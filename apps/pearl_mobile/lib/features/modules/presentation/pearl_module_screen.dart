@@ -274,7 +274,7 @@ class _PearlModuleScreenState extends State<PearlModuleScreen> {
     final safeName = file.name.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
     final path = '$_userId/${DateTime.now().microsecondsSinceEpoch}_$safeName';
     final extension = file.extension?.toLowerCase();
-    final mimeType = file.mimeType ?? switch (extension) {
+    final mimeType = switch (extension) {
       'jpg' || 'jpeg' => 'image/jpeg',
       'png' => 'image/png',
       'webp' => 'image/webp',
@@ -292,7 +292,7 @@ class _PearlModuleScreenState extends State<PearlModuleScreen> {
         'user_id': _userId,
         'storage_path': path,
         'file_name': file.name,
-        'content_type': file.mimeType,
+        'content_type': mimeType,
         'byte_size': bytes.length,
       });
     } catch (_) {
@@ -397,7 +397,7 @@ class _PearlModuleScreenState extends State<PearlModuleScreen> {
           _field('Share a text moment (expires after 24 hours)', _input, lines: 3),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
-            value: _momentVisibility,
+            initialValue: _momentVisibility,
             decoration: const InputDecoration(labelText: 'Who can see this moment?'),
             items: const [
               DropdownMenuItem(value: 'public', child: Text('Everyone on Pearl Unity')),
@@ -424,7 +424,7 @@ class _PearlModuleScreenState extends State<PearlModuleScreen> {
           _field('Username to call', _input),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
-            value: 'voice', decoration: const InputDecoration(labelText: 'Call type'),
+            initialValue: 'voice', decoration: const InputDecoration(labelText: 'Call type'),
             items: const [DropdownMenuItem(value: 'voice', child: Text('Voice call')), DropdownMenuItem(value: 'video', child: Text('Video call'))],
             onChanged: (value) => _secondary.text = value ?? 'voice',
           ),
@@ -484,13 +484,13 @@ class _PearlModuleScreenState extends State<PearlModuleScreen> {
           const SizedBox(height: 10),
           Row(children: [
             Expanded(child: DropdownButtonFormField<String>(
-              value: _sourceLanguage, decoration: const InputDecoration(labelText: 'From'),
+              initialValue: _sourceLanguage, decoration: const InputDecoration(labelText: 'From'),
               items: const [DropdownMenuItem(value: 'en', child: Text('English')), DropdownMenuItem(value: 'lg', child: Text('Luganda')), DropdownMenuItem(value: 'sw', child: Text('Swahili')), DropdownMenuItem(value: 'fr', child: Text('French'))],
               onChanged: (value) => setState(() => _sourceLanguage = value ?? 'en'),
             )),
             const SizedBox(width: 10),
             Expanded(child: DropdownButtonFormField<String>(
-              value: _targetLanguage, decoration: const InputDecoration(labelText: 'To'),
+              initialValue: _targetLanguage, decoration: const InputDecoration(labelText: 'To'),
               items: const [DropdownMenuItem(value: 'lg', child: Text('Luganda')), DropdownMenuItem(value: 'en', child: Text('English')), DropdownMenuItem(value: 'sw', child: Text('Swahili')), DropdownMenuItem(value: 'fr', child: Text('French'))],
               onChanged: (value) => setState(() => _targetLanguage = value ?? 'lg'),
             )),
