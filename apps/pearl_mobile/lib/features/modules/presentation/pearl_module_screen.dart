@@ -138,7 +138,7 @@ class _PearlModuleScreenState extends State<PearlModuleScreen> {
     await _client.from('community_members').insert({
       'community_id': row['id'],
       'user_id': _userId,
-      'member_role': 'member',
+      'member_role': 'owner',
     });
     _input.clear();
     _secondary.clear();
