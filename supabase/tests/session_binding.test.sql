@@ -19,6 +19,8 @@ on conflict (id) do nothing;
 insert into public.conversation_members (conversation_id, user_id)
 values ('20000000-0000-4000-8000-000000000012', '10000000-0000-4000-8000-000000000012')
 on conflict do nothing;
+-- The trigger requires the sender claim even for privileged fixture inserts.
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000012', true);
 insert into public.messages (id, conversation_id, sender_id, body)
 values ('30000000-0000-4000-8000-000000000012',
         '20000000-0000-4000-8000-000000000012',
