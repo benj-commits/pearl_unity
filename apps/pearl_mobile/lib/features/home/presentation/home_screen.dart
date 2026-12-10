@@ -67,7 +67,6 @@ class HomeScreen extends StatelessWidget {
             ),
             itemBuilder: (context, index) {
               final item = _modules[index];
-              final available = true;
               final accent = _moduleAccent(item.name);
               return Material(
                 color: PearlTheme.black,
@@ -75,9 +74,7 @@ class HomeScreen extends StatelessWidget {
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   borderRadius: BorderRadius.circular(21),
-                  onTap: available
-                      ? () => context.push(_moduleRoute(item.name))
-                      : null,
+                  onTap: () => context.push(_moduleRoute(item.name)),
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
