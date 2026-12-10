@@ -54,6 +54,20 @@ create table if not exists public.vault_files (
 );
 create index if not exists vault_files_owner_idx on public.vault_files(user_id, created_at desc);
 
+create or replace function public.is_circle_member(target_circle uuid)
+returns boolean
+language sql stable security definer
+set search_path = ''
+as $
+  select exists (
+    select 1 from public.circle_members cm
+    where cm.circle_id = target_circle
+      and cm.user_id = (select auth.uid())
+  );
+$;
+revoke all on function public.is_circle_member(uuid) from public, anon;
+grant execute on function public.is_circle_member(uuid) to authenticated;
+
 alter table public.moments enable row level security;
 alter table public.circles enable row level security;
 alter table public.circle_members enable row level security;
@@ -84,7 +98,7 @@ using (user_id = (select auth.uid()));
 
 drop policy if exists "circles_read_member" on public.circles;
 create policy "circles_read_member" on public.circles for select to authenticated
-using (exists (select 1 from public.circle_members cm where cm.circle_id = id and cm.user_id = (select auth.uid())));
+using (public.is_circle_member(id));
 drop policy if exists "circles_insert_owner" on public.circles;
 create policy "circles_insert_owner" on public.circles for insert to authenticated
 with check (owner_id = (select auth.uid()));
@@ -97,7 +111,7 @@ using (owner_id = (select auth.uid()));
 
 drop policy if exists "circle_members_read_circle" on public.circle_members;
 create policy "circle_members_read_circle" on public.circle_members for select to authenticated
-using (exists (select 1 from public.circle_members mine where mine.circle_id = circle_id and mine.user_id = (select auth.uid())));
+using (public.is_circle_member(circle_id));
 drop policy if exists "circle_members_add_owner" on public.circle_members;
 create policy "circle_members_add_owner" on public.circle_members for insert to authenticated
 with check (
