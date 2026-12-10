@@ -221,17 +221,18 @@ class _PearlModuleScreenState extends State<PearlModuleScreen> {
         break;
       }
     }
-    if (target == null) throw const FormatException('No discoverable user with that exact username was found.');
-    if (target['user_id'] == _userId) throw const FormatException('You cannot call yourself.');
+    final resolvedTarget = target;
+    if (resolvedTarget == null) throw const FormatException('No discoverable user with that exact username was found.');
+    if (resolvedTarget['user_id'] == _userId) throw const FormatException('You cannot call yourself.');
     await _client.from('call_sessions').insert({
       'caller_id': _userId,
-      'callee_id': target['user_id'],
+      'callee_id': resolvedTarget['user_id'],
       'call_type': _secondary.text.trim().toLowerCase() == 'video' ? 'video' : 'voice',
       'status': 'requested',
     });
     _input.clear();
     _secondary.clear();
-    setState(() => _result = 'Call request recorded for @${target['username'] ?? 'Pearl Unity user'}. Live audio/video transport still requires WebRTC and TURN configuration.');
+    setState(() => _result = 'Call request recorded for @${resolvedTarget['username'] ?? 'Pearl Unity user'}. Live audio/video transport still requires WebRTC and TURN configuration.');
   }
 
   Future<void> _translate() async {
