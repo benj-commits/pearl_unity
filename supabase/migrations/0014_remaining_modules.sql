@@ -1,0 +1,143 @@
+-- Pearl Unity remaining-module foundations (review before applying to the intended project).
+-- Adds private circles, expiring moments, call history/signalling records and a private vault.
+-- This migration is source-only until explicitly applied to Supabase.
+
+create table if not exists public.moments (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  caption text not null default '' check (char_length(caption) <= 500),
+  media_path text,
+  media_type text not null default 'text' check (media_type in ('text','image','video')),
+  visibility text not null default 'public' check (visibility in ('public','private')),
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default (now() + interval '24 hours'),
+  constraint moment_expiry_window check (expires_at > created_at and expires_at <= created_at + interval '7 days')
+);
+create index if not exists moments_active_idx on public.moments (expires_at desc, created_at desc);
+
+create table if not exists public.circles (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  name text not null check (char_length(name) between 2 and 60),
+  description text not null default '' check (char_length(description) <= 300),
+  created_at timestamptz not null default now()
+);
+create table if not exists public.circle_members (
+  circle_id uuid not null references public.circles(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  member_role text not null default 'member' check (member_role in ('owner','member')),
+  joined_at timestamptz not null default now(),
+  primary key (circle_id, user_id)
+);
+create index if not exists circle_members_user_idx on public.circle_members(user_id);
+
+create table if not exists public.call_sessions (
+  id uuid primary key default gen_random_uuid(),
+  caller_id uuid not null references auth.users(id) on delete cascade,
+  callee_id uuid not null references auth.users(id) on delete cascade,
+  call_type text not null check (call_type in ('voice','video')),
+  status text not null default 'requested' check (status in ('requested','accepted','declined','missed','ended','cancelled')),
+  started_at timestamptz not null default now(),
+  ended_at timestamptz,
+  constraint call_not_self check (caller_id <> callee_id)
+);
+create index if not exists call_sessions_participants_idx on public.call_sessions(caller_id, callee_id, started_at desc);
+
+create table if not exists public.vault_files (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  storage_path text not null unique,
+  file_name text not null check (char_length(file_name) between 1 and 255),
+  content_type text,
+  byte_size bigint not null check (byte_size >= 0 and byte_size <= 52428800),
+  created_at timestamptz not null default now()
+);
+create index if not exists vault_files_owner_idx on public.vault_files(user_id, created_at desc);
+
+alter table public.moments enable row level security;
+alter table public.circles enable row level security;
+alter table public.circle_members enable row level security;
+alter table public.call_sessions enable row level security;
+alter table public.vault_files enable row level security;
+
+drop policy if exists "moments_read_visible" on public.moments;
+create policy "moments_read_visible" on public.moments for select to authenticated
+using (
+  expires_at > now() and (
+    user_id = (select auth.uid())
+    or (visibility = 'public' and not exists (
+      select 1 from public.user_blocks b
+      where (b.blocker_id = (select auth.uid()) and b.blocked_id = moments.user_id)
+         or (b.blocker_id = moments.user_id and b.blocked_id = (select auth.uid()))
+    ))
+  )
+);
+drop policy if exists "moments_insert_self" on public.moments;
+create policy "moments_insert_self" on public.moments for insert to authenticated
+with check (user_id = (select auth.uid()));
+drop policy if exists "moments_update_self" on public.moments;
+create policy "moments_update_self" on public.moments for update to authenticated
+using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+drop policy if exists "moments_delete_self" on public.moments;
+create policy "moments_delete_self" on public.moments for delete to authenticated
+using (user_id = (select auth.uid()));
+
+drop policy if exists "circles_read_member" on public.circles;
+create policy "circles_read_member" on public.circles for select to authenticated
+using (exists (select 1 from public.circle_members cm where cm.circle_id = id and cm.user_id = (select auth.uid())));
+drop policy if exists "circles_insert_owner" on public.circles;
+create policy "circles_insert_owner" on public.circles for insert to authenticated
+with check (owner_id = (select auth.uid()));
+drop policy if exists "circles_update_owner" on public.circles;
+create policy "circles_update_owner" on public.circles for update to authenticated
+using (owner_id = (select auth.uid())) with check (owner_id = (select auth.uid()));
+drop policy if exists "circles_delete_owner" on public.circles;
+create policy "circles_delete_owner" on public.circles for delete to authenticated
+using (owner_id = (select auth.uid()));
+
+drop policy if exists "circle_members_read_circle" on public.circle_members;
+create policy "circle_members_read_circle" on public.circle_members for select to authenticated
+using (exists (select 1 from public.circle_members mine where mine.circle_id = circle_id and mine.user_id = (select auth.uid())));
+drop policy if exists "circle_members_add_owner" on public.circle_members;
+create policy "circle_members_add_owner" on public.circle_members for insert to authenticated
+with check (
+  user_id = (select auth.uid())
+  or exists (select 1 from public.circles c where c.id = circle_id and c.owner_id = (select auth.uid()))
+);
+drop policy if exists "circle_members_remove_owner_or_self" on public.circle_members;
+create policy "circle_members_remove_owner_or_self" on public.circle_members for delete to authenticated
+using (
+  user_id = (select auth.uid())
+  or exists (select 1 from public.circles c where c.id = circle_id and c.owner_id = (select auth.uid()))
+);
+
+drop policy if exists "call_sessions_read_participant" on public.call_sessions;
+create policy "call_sessions_read_participant" on public.call_sessions for select to authenticated
+using (caller_id = (select auth.uid()) or callee_id = (select auth.uid()));
+drop policy if exists "call_sessions_create_caller" on public.call_sessions;
+create policy "call_sessions_create_caller" on public.call_sessions for insert to authenticated
+with check (caller_id = (select auth.uid()) and callee_id <> (select auth.uid()));
+drop policy if exists "call_sessions_update_participant" on public.call_sessions;
+create policy "call_sessions_update_participant" on public.call_sessions for update to authenticated
+using (caller_id = (select auth.uid()) or callee_id = (select auth.uid()))
+with check (caller_id = (select auth.uid()) or callee_id = (select auth.uid()));
+
+drop policy if exists "vault_files_owner_only" on public.vault_files;
+create policy "vault_files_owner_only" on public.vault_files for all to authenticated
+using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+-- Private object storage. The app uploads only under its own user-id folder.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('pearl-vault', 'pearl-vault', false, 52428800,
+  array['image/jpeg','image/png','image/webp','application/pdf','text/plain','application/zip'])
+on conflict (id) do nothing;
+
+drop policy if exists "vault_objects_owner_read" on storage.objects;
+create policy "vault_objects_owner_read" on storage.objects for select to authenticated
+using (bucket_id = 'pearl-vault' and (storage.foldername(name))[1] = (select auth.uid())::text);
+drop policy if exists "vault_objects_owner_insert" on storage.objects;
+create policy "vault_objects_owner_insert" on storage.objects for insert to authenticated
+with check (bucket_id = 'pearl-vault' and (storage.foldername(name))[1] = (select auth.uid())::text);
+drop policy if exists "vault_objects_owner_delete" on storage.objects;
+create policy "vault_objects_owner_delete" on storage.objects for delete to authenticated
+using (bucket_id = 'pearl-vault' and (storage.foldername(name))[1] = (select auth.uid())::text);
