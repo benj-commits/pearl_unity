@@ -157,3 +157,37 @@ with check (bucket_id = 'pearl-vault' and (storage.foldername(name))[1] = (selec
 drop policy if exists "vault_objects_owner_delete" on storage.objects;
 create policy "vault_objects_owner_delete" on storage.objects for delete to authenticated
 using (bucket_id = 'pearl-vault' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+-- Basic per-user daily quota for Pearl AI requests. No prompt content is stored.
+create table if not exists public.pearl_ai_usage (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  usage_date date not null default (now() at time zone 'utc')::date,
+  request_count integer not null default 0 check (request_count between 0 and 20),
+  primary key (user_id, usage_date)
+);
+alter table public.pearl_ai_usage enable row level security;
+revoke all on public.pearl_ai_usage from anon, authenticated;
+
+create or replace function public.consume_pearl_ai_quota()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare current_count integer;
+begin
+  if auth.uid() is null then raise exception 'Authentication required'; end if;
+  insert into public.pearl_ai_usage(user_id, usage_date, request_count)
+  values (auth.uid(), (now() at time zone 'utc')::date, 1)
+  on conflict (user_id, usage_date) do update
+    set request_count = public.pearl_ai_usage.request_count + 1
+    where public.pearl_ai_usage.request_count < 20
+  returning request_count into current_count;
+  if current_count is null then
+    raise exception 'Daily Pearl AI limit reached';
+  end if;
+  return current_count;
+end;
+$$;
+revoke all on function public.consume_pearl_ai_quota() from public, anon;
+grant execute on function public.consume_pearl_ai_quota() to authenticated;
