@@ -14,10 +14,14 @@ values ('28000000-0000-4000-8000-000000000001', 'direct', '18000000-0000-4000-80
 insert into public.conversation_members(conversation_id, user_id) values
 ('28000000-0000-4000-8000-000000000001','18000000-0000-4000-8000-000000000001'),
 ('28000000-0000-4000-8000-000000000001','18000000-0000-4000-8000-000000000002') on conflict do nothing;
+-- The trigger requires an actor even for privileged fixture inserts; set each
+-- synthetic actor before seeding that sender's row.
+select set_config('request.jwt.claim.sub', '18000000-0000-4000-8000-000000000001', true);
 insert into public.messages(id, conversation_id, sender_id, body, message_type)
-values
-('38000000-0000-4000-8000-000000000001','28000000-0000-4000-8000-000000000001','18000000-0000-4000-8000-000000000001','Original text','text'),
-('38000000-0000-4000-8000-000000000002','28000000-0000-4000-8000-000000000001','18000000-0000-4000-8000-000000000002','Peer text','text');
+values ('38000000-0000-4000-8000-000000000001','28000000-0000-4000-8000-000000000001','18000000-0000-4000-8000-000000000001','Original text','text');
+select set_config('request.jwt.claim.sub', '18000000-0000-4000-8000-000000000002', true);
+insert into public.messages(id, conversation_id, sender_id, body, message_type)
+values ('38000000-0000-4000-8000-000000000002','28000000-0000-4000-8000-000000000001','18000000-0000-4000-8000-000000000002','Peer text','text');
 
 set local role authenticated;
 select set_config('request.jwt.claim.role', 'authenticated', true);

@@ -30,6 +30,8 @@ values
   ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000002')
 on conflict do nothing;
 
+-- The trigger derives its actor from claims even for privileged fixture inserts.
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
 insert into public.messages (id, conversation_id, sender_id, body)
 values ('30000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 'security test message')
 on conflict (id) do nothing;
