@@ -16,7 +16,7 @@ This branch adds first-pass implementations for the remaining home modules. It i
 ## Supabase setup (not performed)
 
 1. Verify the exact Pearl Unity Supabase project and current migration history.
-2. Review and apply migrations `0013_connect_people_discovery.sql`, `0014_remaining_modules.sql`, and `0015_circle_rls_helper.sql` in order, after the existing 0001-0012 baseline.
+2. Review and apply migrations `0013_connect_people_discovery.sql`, `0015_remaining_modules.sql`, and `0016_circle_rls_helper.sql` in order, after the existing 0001-0012 baseline.
 3. Deploy `supabase/functions/pearl-ai`.
 4. Configure Edge Function secrets `PEARL_AI_API_KEY` and optionally `PEARL_AI_MODEL`. Never put provider secrets in Flutter or public build variables.
 5. Configure and test the production WebRTC provider and TURN service before enabling live calls.
