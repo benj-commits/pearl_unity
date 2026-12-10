@@ -67,7 +67,7 @@ class HomeScreen extends StatelessWidget {
             ),
             itemBuilder: (context, index) {
               final item = _modules[index];
-              final available = item.name == 'Chats' || item.name == 'Connect';
+              final available = true;
               final accent = _moduleAccent(item.name);
               return Material(
                 color: PearlTheme.black,
@@ -76,10 +76,8 @@ class HomeScreen extends StatelessWidget {
                 child: InkWell(
                   borderRadius: BorderRadius.circular(21),
                   onTap: available
-                      ? () => context.push(item.name == 'Connect' ? '/connect' : '/chats')
-                      : () => ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('${item.name} is planned for a future Pearl Unity release.')),
-                          ),
+                      ? () => context.push(_moduleRoute(item.name))
+                      : null,
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
@@ -117,7 +115,7 @@ class HomeScreen extends StatelessWidget {
                                   ),
                                   child: Icon(item.icon, color: PearlTheme.black, size: 21),
                                 ),
-                                if (!available)
+                                if (false)
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                                     decoration: BoxDecoration(
@@ -188,6 +186,16 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
+
+String _moduleRoute(String name) {
+  switch (name) {
+    case 'Chats': return '/chats';
+    case 'Connect': return '/connect';
+    case 'Pearl AI': return '/pearl-ai';
+    case 'Pearl Lite': return '/pearl-lite';
+    default: return '/${name.toLowerCase()}';
+  }
+}
 
 String _moduleScenery(String name) {
   const photos = {
