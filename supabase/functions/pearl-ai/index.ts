@@ -43,6 +43,13 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    const { error: quotaError } = await supabase.rpc("consume_pearl_ai_quota");
+    if (quotaError) {
+      return new Response(JSON.stringify({ error: "Daily Pearl AI request limit reached. Please try again tomorrow." }), {
+        status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const body = await req.json().catch(() => ({}));
     const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
     if (prompt.length < 1 || prompt.length > 6000) {
