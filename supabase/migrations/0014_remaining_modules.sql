@@ -58,13 +58,13 @@ create or replace function public.is_circle_member(target_circle uuid)
 returns boolean
 language sql stable security definer
 set search_path = ''
-as $
+as $function$
   select exists (
     select 1 from public.circle_members cm
     where cm.circle_id = target_circle
       and cm.user_id = (select auth.uid())
   );
-$;
+$function$;
 revoke all on function public.is_circle_member(uuid) from public, anon;
 grant execute on function public.is_circle_member(uuid) to authenticated;
 
@@ -72,12 +72,12 @@ create or replace function public.is_circle_owner(target_circle uuid)
 returns boolean
 language sql stable security definer
 set search_path = ''
-as $
+as $function$
   select exists (
     select 1 from public.circles c
     where c.id = target_circle and c.owner_id = (select auth.uid())
   );
-$;
+$function$;
 revoke all on function public.is_circle_owner(uuid) from public, anon;
 grant execute on function public.is_circle_owner(uuid) to authenticated;
 
