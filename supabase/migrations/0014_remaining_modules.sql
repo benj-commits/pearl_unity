@@ -68,6 +68,19 @@ $;
 revoke all on function public.is_circle_member(uuid) from public, anon;
 grant execute on function public.is_circle_member(uuid) to authenticated;
 
+create or replace function public.is_circle_owner(target_circle uuid)
+returns boolean
+language sql stable security definer
+set search_path = ''
+as $
+  select exists (
+    select 1 from public.circles c
+    where c.id = target_circle and c.owner_id = (select auth.uid())
+  );
+$;
+revoke all on function public.is_circle_owner(uuid) from public, anon;
+grant execute on function public.is_circle_owner(uuid) to authenticated;
+
 alter table public.moments enable row level security;
 alter table public.circles enable row level security;
 alter table public.circle_members enable row level security;
@@ -79,11 +92,7 @@ create policy "moments_read_visible" on public.moments for select to authenticat
 using (
   expires_at > now() and (
     user_id = (select auth.uid())
-    or (visibility = 'public' and not exists (
-      select 1 from public.user_blocks b
-      where (b.blocker_id = (select auth.uid()) and b.blocked_id = moments.user_id)
-         or (b.blocker_id = moments.user_id and b.blocked_id = (select auth.uid()))
-    ))
+    or (visibility = 'public' and not pearl_private.is_blocked_pair(moments.user_id))
   )
 );
 drop policy if exists "moments_insert_self" on public.moments;
@@ -114,12 +123,7 @@ create policy "circle_members_read_circle" on public.circle_members for select t
 using (public.is_circle_member(circle_id));
 drop policy if exists "circle_members_add_owner" on public.circle_members;
 create policy "circle_members_add_owner" on public.circle_members for insert to authenticated
-with check (
-  exists (
-    select 1 from public.circles c
-    where c.id = circle_id and c.owner_id = (select auth.uid())
-  )
-);
+with check (public.is_circle_owner(circle_id));
 drop policy if exists "circle_members_remove_owner_or_self" on public.circle_members;
 create policy "circle_members_remove_owner_or_self" on public.circle_members for delete to authenticated
 using (
