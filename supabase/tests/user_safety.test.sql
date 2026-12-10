@@ -41,7 +41,7 @@ select throws_ok(
   $$insert into public.messages(conversation_id, sender_id, body) values ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000001', 'message after unblock')$$,
   '42501', null, 'message insert remains denied after failed unblock'
 );
-select throws_ok($$do $body$ begin for i in 1..5 loop insert into public.messages(conversation_id, sender_id, body) values ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000001', 'rate test ' || i); end loop; end $body$$$, '42501', null, 'bulk message writes fail closed without active session');
+select throws_ok($throws$do $body$ begin for i in 1..5 loop insert into public.messages(conversation_id, sender_id, body) values ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000001', 'rate test ' || i); end loop; end $body$; $throws$, '42501', null, 'bulk message writes fail closed without active session');
 select throws_ok(
   $$insert into public.messages(conversation_id, sender_id, body) values ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000001', 'rate limit test')$$,
   '42501', null, 'message write remains blocked before throttle logic'
