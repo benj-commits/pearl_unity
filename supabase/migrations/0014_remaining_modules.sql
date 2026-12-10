@@ -162,6 +162,23 @@ drop policy if exists "vault_objects_owner_delete" on storage.objects;
 create policy "vault_objects_owner_delete" on storage.objects for delete to authenticated
 using (bucket_id = 'pearl-vault' and (storage.foldername(name))[1] = (select auth.uid())::text);
 
+
+-- Tighten the existing community join policy so a public member cannot self-promote.
+drop policy if exists "community_member_insert_self_public_or_creator" on public.community_members;
+create policy "community_member_insert_self_public_or_creator" on public.community_members
+for insert to authenticated
+with check (
+  user_id = (select auth.uid())
+  and exists (
+    select 1 from public.communities c
+    where c.id = community_id
+      and (
+        (c.created_by = (select auth.uid()) and member_role = 'owner')
+        or (c.is_public = true and member_role = 'member')
+      )
+  )
+);
+
 -- Basic per-user daily quota for Pearl AI requests. No prompt content is stored.
 create table if not exists public.pearl_ai_usage (
   user_id uuid not null references auth.users(id) on delete cascade,
