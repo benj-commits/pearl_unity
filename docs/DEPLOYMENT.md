@@ -26,7 +26,7 @@ Tip: run `npm install` once inside `apps/pearl_admin` and commit the generated `
 ## 1. Supabase (backend)
 
 1. Create a Supabase project.
-2. Apply `supabase/migrations/0001` … `0012` **in order** (SQL editor or `supabase db push`).
+2. Apply migrations 0001 through 0017 in order on a new development project. The existing Pearl Unity project has a manually reconciled live schema and no migration-history baseline; do not run a blind supabase db push against it. See LIVE_DATABASE_RECONCILIATION.md.
 3. Grant yourself admin access (SQL editor, as project owner):
    ```sql
    insert into public.admin_roles (user_id, role)
