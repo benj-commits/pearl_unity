@@ -472,7 +472,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       final opened = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
       if (!opened && mounted) setState(() => _error = 'Could not open this attachment.');
     } catch (_) {
-      if (mounted) setState(() => _error = 'Attachment unavailable. Check your connection or access.');
+      if (mounted) {
+        setState(() => _error = 'This attachment may be saved on this device. Open Offline media to view saved items.');
+        await context.push('/media');
+      }
     }
   }
 
