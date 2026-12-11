@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 const links = [
   ["Dashboard", "/dashboard", "⌂"],
   ["Users", "/users", "◎"],
+  ["Admin management", "/admin-management", "♙"],
   ["Messaging", "/messaging", "▤"],
   ["Communities", "/communities", "♧"],
   ["Reports", "/reports", "⚑"],
