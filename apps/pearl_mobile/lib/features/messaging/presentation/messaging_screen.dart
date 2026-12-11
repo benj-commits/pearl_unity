@@ -83,6 +83,8 @@ class _MessagingScreenState extends ConsumerState<MessagingScreen> {
             ),
           ),
         ])),
+        IconButton(tooltip: 'Offline media', onPressed: () => context.push('/media'),
+          icon: const Icon(Icons.folder_copy_outlined)),
         IconButton(tooltip: 'Create group', onPressed: () => context.push('/groups/new'),
           icon: const Icon(Icons.group_add_outlined)),
       ]),
