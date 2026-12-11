@@ -9,7 +9,6 @@ import 'core/notifications/push_notification_service.dart';
 import 'core/session/auth_session_claim.dart';
 import 'core/session/session_registration_state.dart';
 import 'features/auth/data/auth_repository.dart';
-import 'features/messaging/data/offline_cache.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
