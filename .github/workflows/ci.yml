@@ -63,12 +63,12 @@ jobs:
               raise SystemExit("Generated Android Gradle Kotlin file not found")
           text = gradle_file.read_text()
           if "isCoreLibraryDesugaringEnabled" not in text:
-              match = re.search(r"(?m)^([ \\t]*)compileOptions[ \\t]*\\{[ \\t]*$", text)
+              match = re.search(r"(?m)^([ ]*)compileOptions[ ]*[{][ ]*$", text)
               if match is None:
                   raise SystemExit("compileOptions block not found")
               text = text[:match.end()] + "\\n" + match.group(1) + "    isCoreLibraryDesugaringEnabled = true" + text[match.end():]
           if "desugar_jdk_libs" not in text:
-              match = re.search(r"(?m)^([ \\t]*)dependencies[ \\t]*\\{[ \\t]*$", text)
+              match = re.search(r"(?m)^([ ]*)dependencies[ ]*[{][ ]*$", text)
               dependency = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
               if match is None:
                   text += "\\ndependencies {\\n    " + dependency + "\\n}\\n"
