@@ -70,15 +70,50 @@ class OfflineCache {
     return null;
   }
 
-  Future<void> writeMedia(String userId, String path, Uint8List bytes) async {
+  Future<void> writeMedia(
+    String userId,
+    String path,
+    Uint8List bytes, {
+    Map<String, dynamic> metadata = const {},
+  }) async {
     final box = await _boxFor(userId);
     await box.put('media:$path', bytes);
+    await box.put('media_meta:$path', {
+      ...metadata,
+      'path': path,
+      'size_bytes': bytes.length,
+      'downloaded_at': DateTime.now().toUtc().toIso8601String(),
+    });
     await box.flush();
+  }
+
+  Future<List<Map<String, dynamic>>> listMedia(String userId) async {
+    final box = await _boxFor(userId);
+    final items = <Map<String, dynamic>>[];
+    for (final key in box.keys) {
+      if (key is! String || !key.startsWith('media_meta:')) continue;
+      final value = box.get(key);
+      if (value is Map) {
+        items.add(Map<String, dynamic>.from(value));
+      }
+    }
+    items.sort((a, b) =>
+      (b['downloaded_at'] as String? ?? '').compareTo(a['downloaded_at'] as String? ?? ''));
+    return items;
   }
 
   Future<void> removeMedia(String userId, String path) async {
     final box = await _boxFor(userId);
     await box.delete('media:$path');
+    await box.delete('media_meta:$path');
+    await box.flush();
+  }
+
+  Future<void> clearMedia(String userId) async {
+    final box = await _boxFor(userId);
+    final keys = box.keys.where((key) =>
+      key is String && (key.startsWith('media:') || key.startsWith('media_meta:'))).toList();
+    await box.deleteAll(keys);
     await box.flush();
   }
 
