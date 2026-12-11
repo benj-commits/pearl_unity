@@ -1,6 +1,6 @@
 # Pearl Unity module rollout
 
-This branch adds first-pass implementations for the remaining home modules. It is not a claim that every external media service is already live.
+This change adds first-pass implementations for the remaining home modules. It is not a claim that every external media service is already live.
 
 ## Mobile modules
 
@@ -15,12 +15,19 @@ This branch adds first-pass implementations for the remaining home modules. It i
 
 ## Supabase setup (not performed)
 
-1. Verify the exact Pearl Unity Supabase project and current migration history.
-2. Review the existing 0014 migration and confirm it is already applied; then apply `0013_connect_people_discovery.sql`, `0015_remaining_modules.sql`, and `0016_circle_rls_helper.sql` in the repository's intended order after 0001-0012.
-3. Deploy `supabase/functions/pearl-ai`.
-4. Configure Edge Function secrets `PEARL_AI_API_KEY` and optionally `PEARL_AI_MODEL`. Provider usage may incur API charges. Never put provider secrets in Flutter or public build variables.
-5. Configure and test the production WebRTC provider and TURN service before enabling live calls.
+Apply these migrations to the **correct Pearl Unity Supabase project only**, after checking its deployed migration history and reviewing the SQL:
 
-## Not done
+1. Confirm migrations 0001–0012 are present and applied.
+2. Apply `0013_connect_people_discovery.sql`.
+3. Apply the existing main-branch `0014_server_owned_message_report_timestamps.sql` if it is not already recorded as applied. Do not reapply an already-applied migration.
+4. Apply `0015_remaining_modules.sql`.
+5. Apply `0016_circle_rls_helper.sql`.
+6. Apply `0017_call_session_mutation_lockdown.sql`.
 
-No Supabase migrations were applied, no Edge Function was deployed, no production credentials were added, and no deployment or merge was performed by this change.
+Deploy `supabase/functions/pearl-ai` separately and configure Edge Function secrets `PEARL_AI_API_KEY` and optionally `PEARL_AI_MODEL`. Provider usage may incur API charges. Never put provider secrets in Flutter or public build variables.
+
+Configure and test the production WebRTC provider and TURN service before enabling live calls.
+
+## Not done by the merge
+
+No Supabase migrations were applied, no Edge Function was deployed, and no production credentials were added. The merge does not itself complete these environment-specific setup steps.
