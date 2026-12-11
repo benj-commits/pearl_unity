@@ -21,6 +21,7 @@ import '../../features/messaging/presentation/blocked_users_screen.dart';
 import '../../features/messaging/presentation/group_create_screen.dart';
 import '../../features/messaging/presentation/group_details_screen.dart';
 import '../../features/messaging/presentation/messaging_screen.dart';
+import '../../features/messaging/presentation/media_library_screen.dart';
 import '../../features/messaging/presentation/notifications_screen.dart';
 
 class _AuthRefreshNotifier extends ChangeNotifier {
@@ -76,6 +77,7 @@ final appRouter = GoRouter(
     GoRoute(path: '/vault', builder: (context, state) => const PearlModuleScreen(module: 'Vault')),
     GoRoute(path: '/pearl-lite', builder: (context, state) => const PearlModuleScreen(module: 'Pearl Lite')),
     GoRoute(path: '/chats', builder: (context, state) => const MessagingScreen()),
+    GoRoute(path: '/media', builder: (context, state) => const MediaLibraryScreen()),
     GoRoute(path: '/notifications', builder: (context, state) => const NotificationsScreen()),
     GoRoute(path: '/groups/new', builder: (context, state) => const GroupCreateScreen()),
     GoRoute(path: '/group/:id', builder: (context, state) => GroupDetailsScreen(
