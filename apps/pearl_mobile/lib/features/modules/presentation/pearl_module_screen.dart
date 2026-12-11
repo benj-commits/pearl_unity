@@ -235,6 +235,67 @@ class _PearlModuleScreenState extends State<PearlModuleScreen> {
     setState(() => _result = 'Call request recorded for @${resolvedTarget['username'] ?? 'Pearl Unity user'}. Live audio/video transport still requires WebRTC and TURN configuration.');
   }
 
+  Future<void> _respondToCall(String callId, String action) async {
+    await _run(() async {
+      final status = await _client.rpc('respond_to_call', params: {
+        'target_call_id': callId,
+        'requested_action': action,
+      });
+      if (mounted) {
+        setState(() => _result = switch (status) {
+          'accepted' => 'Call request accepted. Live audio/video still needs the calling service to be connected.',
+          'declined' => 'Call request declined.',
+          'cancelled' => 'Call request cancelled.',
+          'ended' => 'Call record marked as ended.',
+          _ => 'Call status updated.',
+        });
+      }
+    });
+  }
+
+  Widget _callActions(Map<String, dynamic> item) {
+    final incoming = item['callee_id'] == _userId;
+    final outgoing = item['caller_id'] == _userId;
+    final status = item['status'] as String? ?? 'unknown';
+    final callId = item['id'] as String;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(status, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+        if (status == 'requested' && incoming)
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(
+              tooltip: 'Accept call request',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.call, color: PearlTheme.landscapeGreen),
+              onPressed: _working ? null : () => _respondToCall(callId, 'accept'),
+            ),
+            IconButton(
+              tooltip: 'Decline call request',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.call_end, color: PearlTheme.red),
+              onPressed: _working ? null : () => _respondToCall(callId, 'decline'),
+            ),
+          ]),
+        if (status == 'requested' && outgoing)
+          IconButton(
+            tooltip: 'Cancel call request',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.cancel_outlined),
+            onPressed: _working ? null : () => _respondToCall(callId, 'cancel'),
+          ),
+        if (status == 'accepted')
+          IconButton(
+            tooltip: 'End call record',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.call_end, color: PearlTheme.red),
+            onPressed: _working ? null : () => _respondToCall(callId, 'end'),
+          ),
+      ],
+    );
+  }
+
   Future<void> _translate() async {
     final text = _input.text.trim();
     if (text.isEmpty) throw const FormatException('Enter text to translate.');
@@ -437,8 +498,8 @@ class _PearlModuleScreenState extends State<PearlModuleScreen> {
           ..._items.map((item) => Card(child: ListTile(
             leading: Icon(item['call_type'] == 'video' ? Icons.video_call : Icons.call, color: PearlTheme.landscapeGreen),
             title: Text(item['call_type'] == 'video' ? 'Video call' : 'Voice call'),
-            subtitle: Text('${item['status']} · ${DateTime.parse(item['started_at'] as String).toLocal()}'),
-            trailing: Text(item['caller_id'] == _userId ? 'Outgoing' : 'Incoming'),
+            subtitle: Text('${DateTime.parse(item['started_at'] as String).toLocal()} · ${item['caller_id'] == _userId ? 'Outgoing' : 'Incoming'}'),
+            trailing: _callActions(item),
           ))),
         ];
       case 'Communities':
