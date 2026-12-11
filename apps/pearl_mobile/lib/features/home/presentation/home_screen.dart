@@ -27,7 +27,7 @@ class HomeScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Row(
           children: [
-            const PearlBrandMark(size: 30),
+            PearlBrandMark(size: 30),
             SizedBox(width: 9),
             Text('Pearl Unity'),
           ],
@@ -64,7 +64,7 @@ class HomeScreen extends StatelessWidget {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: _modules.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: MediaQuery.sizeOf(context).width >= 1180
                   ? 4
                   : MediaQuery.sizeOf(context).width >= 760
