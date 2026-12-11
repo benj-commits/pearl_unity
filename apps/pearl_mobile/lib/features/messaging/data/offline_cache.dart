@@ -91,11 +91,16 @@ class OfflineCache {
     final box = await _boxFor(userId);
     final items = <Map<String, dynamic>>[];
     for (final key in box.keys) {
-      if (key is! String || !key.startsWith('media_meta:')) continue;
-      final value = box.get(key);
-      if (value is Map) {
-        items.add(Map<String, dynamic>.from(value));
-      }
+      if (key is! String || !key.startsWith('media:')) continue;
+      final path = key.substring('media:'.length);
+      final bytes = box.get(key);
+      if (bytes is! List<int>) continue;
+      final metadata = box.get('media_meta:$path');
+      items.add({
+        if (metadata is Map) ...Map<String, dynamic>.from(metadata),
+        'path': path,
+        'size_bytes': bytes.length,
+      });
     }
     items.sort((a, b) =>
       (b['downloaded_at'] as String? ?? '').compareTo(a['downloaded_at'] as String? ?? ''));
