@@ -5,9 +5,11 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' show ClientException;
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'account_scoped_outbox_store.dart';
+import 'offline_cache.dart';
 import '../../../core/session/auth_session_claim.dart';
 
 class MessagingRepository {
@@ -25,17 +27,28 @@ class MessagingRepository {
   }
 
   Future<List<Map<String, dynamic>>> loadConversations() async {
-    final rows = await _client
-        .from('conversation_members')
-        .select('conversation_id, conversations(id, kind, title, description, created_at)')
-        .eq('user_id', currentUserId)
-        .order('joined_at', ascending: false);
-    return rows.map((row) {
-      final conversation = row['conversations'];
-      return conversation is Map<String, dynamic>
-          ? conversation
-          : <String, dynamic>{};
-    }).where((row) => row.isNotEmpty).toList();
+    final userId = currentUserId;
+    try {
+      final rows = await _client
+          .from('conversation_members')
+          .select('conversation_id, conversations(id, kind, title, description, created_at)')
+          .eq('user_id', userId)
+          .order('joined_at', ascending: false);
+      final conversations = rows.map((row) {
+        final conversation = row['conversations'];
+        return conversation is Map
+            ? Map<String, dynamic>.from(conversation)
+            : <String, dynamic>{};
+      }).where((row) => row.isNotEmpty).toList();
+      await OfflineCache.instance.writeRecords(userId, 'conversations', conversations);
+      return conversations;
+    } on SocketException {
+      return await OfflineCache.instance.readRecords(userId, 'conversations') ?? [];
+    } on ClientException {
+      return await OfflineCache.instance.readRecords(userId, 'conversations') ?? [];
+    } on TimeoutException {
+      return await OfflineCache.instance.readRecords(userId, 'conversations') ?? [];
+    }
   }
 
   Future<List<Map<String, dynamic>>> searchPeople(String query) async {
@@ -288,10 +301,22 @@ class MessagingRepository {
   }
 
   Future<List<Map<String, dynamic>>> loadMessages(String conversationId) async {
-    return _client.from('messages')
-        .select('id, conversation_id, sender_id, body, message_type, attachment_path, attachment_name, attachment_mime_type, attachment_size_bytes, duration_ms, created_at, edited_at, deleted_at')
-        .eq('conversation_id', conversationId)
-        .order('created_at');
+    final userId = currentUserId;
+    final cacheKey = 'messages:$conversationId';
+    try {
+      final rows = await _client.from('messages')
+          .select('id, conversation_id, sender_id, body, message_type, attachment_path, attachment_name, attachment_mime_type, attachment_size_bytes, duration_ms, created_at, edited_at, deleted_at')
+          .eq('conversation_id', conversationId)
+          .order('created_at');
+      await OfflineCache.instance.writeRecords(userId, cacheKey, rows);
+      return rows;
+    } on SocketException {
+      return await OfflineCache.instance.readRecords(userId, cacheKey) ?? [];
+    } on ClientException {
+      return await OfflineCache.instance.readRecords(userId, cacheKey) ?? [];
+    } on TimeoutException {
+      return await OfflineCache.instance.readRecords(userId, cacheKey) ?? [];
+    }
   }
 
   RealtimeChannel createTypingChannel({
@@ -326,9 +351,17 @@ class MessagingRepository {
     );
   }
 
-  Stream<List<Map<String, dynamic>>> watchMessages(String conversationId) {
-    return _client.from('messages').stream(primaryKey: ['id'])
-        .eq('conversation_id', conversationId).order('created_at');
+  Stream<List<Map<String, dynamic>>> watchMessages(String conversationId) async* {
+    final userId = currentUserId;
+    final cacheKey = 'messages:$conversationId';
+    final cached = await OfflineCache.instance.readRecords(userId, cacheKey);
+    if (cached != null) yield cached;
+
+    await for (final rows in _client.from('messages').stream(primaryKey: ['id'])
+        .eq('conversation_id', conversationId).order('created_at')) {
+      await OfflineCache.instance.writeRecords(userId, cacheKey, rows);
+      yield rows;
+    }
   }
 
   Stream<List<Map<String, dynamic>>> watchReadReceipts(String conversationId) {
@@ -593,5 +626,32 @@ class MessagingRepository {
 
   Future<String> createAttachmentUrl(String path) {
     return _client.storage.from('pearl-message-media').createSignedUrl(path, 300);
+  }
+
+  /// Downloads an attachment once and keeps an encrypted local copy for
+  /// subsequent offline viewing. Supabase access is checked before first fetch.
+  Future<Uint8List> loadAttachmentBytes(String path) async {
+    final userId = currentUserId;
+    final cached = await OfflineCache.instance.readMedia(userId, path);
+    if (cached != null) return cached;
+
+    final signedUrl = await createAttachmentUrl(path);
+    final response = await http.get(Uri.parse(signedUrl)).timeout(
+      const Duration(seconds: 30),
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw StateError('Attachment download failed (status code).');
+    }
+    final bytes = response.bodyBytes;
+    await OfflineCache.instance.writeMedia(userId, path, bytes);
+    return bytes;
+  }
+
+  Future<bool> isAttachmentDownloaded(String path) async {
+    return await OfflineCache.instance.readMedia(currentUserId, path) != null;
+  }
+
+  Future<void> removeDownloadedAttachment(String path) async {
+    await OfflineCache.instance.removeMedia(currentUserId, path);
   }
 }
