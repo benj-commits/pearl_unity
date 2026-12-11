@@ -454,7 +454,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   Future<void> _openAttachment(String path) async {
     try {
-      final url = await ref.read(messagingRepositoryProvider).createAttachmentUrl(path);
+      final repository = ref.read(messagingRepositoryProvider);
+      // Warm the encrypted local media cache before opening the remote copy.
+      await repository.loadAttachmentBytes(path);
+      final url = await repository.createAttachmentUrl(path);
       final opened = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
       if (!opened && mounted) setState(() => _error = 'Could not open this attachment.');
     } catch (_) {
@@ -469,9 +472,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         if (mounted) setState(() => _playingMessageId = null);
         return;
       }
-      final url = await ref.read(messagingRepositoryProvider).createAttachmentUrl(path);
+      final bytes = await ref.read(messagingRepositoryProvider).loadAttachmentBytes(path);
       await _audioPlayer.stop();
-      await _audioPlayer.play(UrlSource(url));
+      await _audioPlayer.play(BytesSource(bytes));
       if (mounted) setState(() => _playingMessageId = messageId);
     } catch (_) {
       if (mounted) setState(() => _error = 'Unable to play this voice note.');
@@ -528,8 +531,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
 
     if (type == 'image' && path != null) {
-      return FutureBuilder<String>(
-        future: ref.read(messagingRepositoryProvider).createAttachmentUrl(path),
+      return FutureBuilder<Uint8List>(
+        future: ref.read(messagingRepositoryProvider).loadAttachmentBytes(path),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return const SizedBox(width: 180, height: 90,
@@ -543,7 +546,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             onTap: () => _openAttachment(path),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(10),
-              child: Image.network(snapshot.data!, width: 210, height: 170,
+              child: Image.memory(snapshot.data!, width: 210, height: 170,
                 fit: BoxFit.cover,
                 errorBuilder: (context, error, stack) => const SizedBox(
                   width: 180, height: 90,
