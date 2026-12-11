@@ -1,6 +1,4 @@
 import 'dart:convert';
-import 'dart:typed_data';
-
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -74,7 +72,7 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen> {
                     icon: const Icon(Icons.close),
                   ),
                 ),
-                Flexible(child: InteractiveViewer(
+                SizedBox(height: 420, child: InteractiveViewer(
                   child: Image.memory(bytes, fit: BoxFit.contain),
                 )),
                 const SizedBox(height: 8),
@@ -248,7 +246,7 @@ class _MediaLibraryScreenState extends ConsumerState<MediaLibraryScreen> {
                     return ListTile(
                       leading: CircleAvatar(child: Icon(_iconFor(mime))),
                       title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      subtitle: Text('${_sizeLabel(bytes)} • ${mime == 'Unknown file' ? mime : mime} • ${date == null ? 'Saved offline' : date.toLocal().toString().substring(0, 16)}',
+                      subtitle: Text('${_sizeLabel(bytes)} • $mime • ${date == null ? 'Saved offline' : date.toLocal().toString().substring(0, 16)}',
                         maxLines: 2, overflow: TextOverflow.ellipsis),
                       onTap: () => _openItem(item),
                       trailing: IconButton(
