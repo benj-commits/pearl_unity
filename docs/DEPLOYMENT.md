@@ -26,7 +26,7 @@ Tip: run `npm install` once inside `apps/pearl_admin` and commit the generated `
 ## 1. Supabase (backend)
 
 1. Create a Supabase project.
-2. Apply migrations 0001 through 0017 in order on a new development project. The existing Pearl Unity project has a manually reconciled live schema and no migration-history baseline; do not run a blind supabase db push against it. See LIVE_DATABASE_RECONCILIATION.md.
+2. Apply migrations 0001 through 0017 in order on a new development project. The existing Pearl Unity project has a manually reconciled live schema and no migration-history baseline; do not run a blind supabase db push against it. See the Live Supabase reconciliation section in PROJECT_STATUS.md.
 3. Grant yourself admin access (SQL editor, as project owner):
    ```sql
    insert into public.admin_roles (user_id, role)
@@ -99,3 +99,14 @@ Push notifications additionally need Firebase configuration and the Edge Functio
 - [ ] `supabase test db` passes on a disposable project
 - [ ] Email confirmation + SMTP configured in Supabase Auth
 - [ ] Admin MFA plan in place (not yet implemented)
+
+
+## Live project reconciliation note (2026-12-11)
+
+The connected Pearl Unity Supabase project was inspected and repository migrations 0013–0017 were reviewed and applied in order. The live database now has Connect discovery, Moments, Circles, call-history records, Vault files and Pearl AI quota foundations. All six new public tables have RLS enabled; the Vault bucket is private; call-session direct UPDATE is denied.
+
+Additional hardening added restrictive active-Pearl-session policies to Moments, Circles, circle membership, call sessions and Vault files. Circle helpers and Pearl AI quota consumption check the active device session. The RLS auto-enable event trigger remains active, but direct function execution is revoked from API roles. Five notification/presence policies were optimized.
+
+Important: the existing project had no Supabase migration-history table and returned no recorded migrations despite having a substantial live schema. These changes were applied directly after review and did not create migration-history entries. Do not run a blind supabase db push or replay migrations 0001–0012. Reconstruct a verified baseline from the actual live schema and test the full migration chain on a disposable project first.
+
+Edge Functions are not deployed. Push requires PEARL_PUSH_WEBHOOK_SECRET, FIREBASE_PROJECT_ID and FIREBASE_SERVICE_ACCOUNT_JSON plus a Database Webhook on public.notifications. Pearl AI requires PEARL_AI_API_KEY. Enable leaked-password protection in Supabase Auth settings. See PROJECT_STATUS.md for the full audit findings and outstanding verification.
