@@ -110,3 +110,13 @@ Additional hardening added restrictive active-Pearl-session policies to Moments,
 Important: the existing project had no Supabase migration-history table and returned no recorded migrations despite having a substantial live schema. These changes were applied directly after review and did not create migration-history entries. Do not run a blind supabase db push or replay migrations 0001–0012. Reconstruct a verified baseline from the actual live schema and test the full migration chain on a disposable project first.
 
 Edge Functions are not deployed. Push requires PEARL_PUSH_WEBHOOK_SECRET, FIREBASE_PROJECT_ID and FIREBASE_SERVICE_ACCOUNT_JSON plus a Database Webhook on public.notifications. Pearl AI requires PEARL_AI_API_KEY. Enable leaked-password protection in Supabase Auth settings. See PROJECT_STATUS.md for the full audit findings and outstanding verification.
+
+## Latest verification (2026-12-11)
+
+- Flutter CI (analyze and tests): passed.
+- Admin CI (lint, typecheck, tests and production build): passed.
+- Flutter Web build and GitHub Pages deployment: passed.
+- Supabase disposable local migration and database regression tests: passed.
+- Android APK build: blocked before compilation because the Supabase API probe returned HTTP 401. Both secrets are present but at least one value is not accepted. Update the GitHub Actions repository secrets SUPABASE_URL and SUPABASE_ANON_KEY to the current project URL and publishable/anon key, then rerun. Do not expose secret values in logs or source.
+
+The live database now has zero unindexed single-column foreign keys after adding covering indexes. The duplicate messages conversation/created index was removed. The advisor reports 27 currently unused indexes; these statistics are expected to be noisy in a very low-volume development project, so do not remove indexes solely on that basis.
