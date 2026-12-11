@@ -109,7 +109,7 @@ Additional hardening added restrictive active-Pearl-session policies to Moments,
 
 Important: the existing project had no Supabase migration-history table and returned no recorded migrations despite having a substantial live schema. These changes were applied directly after review and did not create migration-history entries. Do not run a blind supabase db push or replay migrations 0001–0012. Reconstruct a verified baseline from the actual live schema and test the full migration chain on a disposable project first.
 
-Edge Functions are not deployed. Push requires PEARL_PUSH_WEBHOOK_SECRET, FIREBASE_PROJECT_ID and FIREBASE_SERVICE_ACCOUNT_JSON plus a Database Webhook on public.notifications. Pearl AI requires PEARL_AI_API_KEY. Enable leaked-password protection in Supabase Auth settings. See PROJECT_STATUS.md for the full audit findings and outstanding verification.
+The push-notification and pearl-ai Edge Functions are deployed and ACTIVE, but are not operational until their server-side secrets are configured. Push requires PEARL_PUSH_WEBHOOK_SECRET, FIREBASE_PROJECT_ID and FIREBASE_SERVICE_ACCOUNT_JSON plus a Database Webhook on public.notifications. Pearl AI requires PEARL_AI_API_KEY. Enable leaked-password protection in Supabase Auth settings. See PROJECT_STATUS.md for the full audit findings and outstanding verification.
 
 ## Latest verification (2026-12-11)
 
