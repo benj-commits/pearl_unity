@@ -123,13 +123,15 @@ The Flutter client now has an encrypted, account-scoped local cache backed by Hi
 - The conversation list and each opened conversation's message history are cached after successful Supabase reads. The app can return those saved records when a read fails because of a socket, HTTP client, or timeout connectivity error.
 - The message stream emits the last saved conversation history before listening for live Supabase updates. New live snapshots replace the local cached snapshot.
 - Images and voice notes are fetched through a Supabase signed URL the first time they are opened/played and then stored in the encrypted account cache. Subsequent image rendering and voice playback can use the local bytes without a network request.
-- Attachment metadata remains in the message record; cached bytes are keyed by the private Storage object path and scoped to the signed-in account.
+- Attachment metadata remains in the message record; cached bytes are keyed by the private Storage object path and scoped to the signed-in account. A metadata index also records the filename, MIME type, source conversation, byte size and local download time.
 - The existing text outbox remains separate in platform secure storage and retries pending text when connectivity returns.
 
-### Offline limitations and next work
+### Offline media library and remaining work
 
+- The Chats screen links to an Offline media library that lists locally cached attachments, shows their type, size and saved time, and calculates total local storage used.
+- Users can remove one local copy or clear all local media. These actions never delete the original message or cloud object.
+- Cached images can be previewed in-app, voice/audio files can be played from local bytes, and text files can be read offline. Other formats remain encrypted and retained locally; their normal external viewer still requires a signed URL and a connection.
 - The first-time fetch of a conversation or media item still requires connectivity. A new device cannot show content it has never synchronised or downloaded.
-- File/document local-open UX, explicit download controls, cache size/retention settings, and a user-facing storage manager remain to be implemented. Opening a document still requires the normal signed URL flow even if its bytes have been cached.
-- This milestone does not yet provide a full background sync worker, resumable/offline media upload queue, conflict resolution for concurrent edits, or guaranteed cross-device push delivery. Those require separate work and device testing.
+- This milestone does not yet provide a full background sync worker, resumable/offline media upload queue, conflict resolution for concurrent edits, or guaranteed cross-device push delivery. PDF and office-document in-app preview, configurable storage quotas/retention, and automatic cleanup policies also remain future work.
 - Local cache encryption protects data at rest on supported platforms but is not end-to-end encryption. Supabase remains the server source of truth; RLS still controls online reads.
 - Verify offline behaviour on physical Android/iOS devices and supported browsers, including account switching, logout, storage pressure, and loss of group membership, before public release.
