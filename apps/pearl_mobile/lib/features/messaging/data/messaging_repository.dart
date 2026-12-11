@@ -630,7 +630,13 @@ class MessagingRepository {
 
   /// Downloads an attachment once and keeps an encrypted local copy for
   /// subsequent offline viewing. Supabase access is checked before first fetch.
-  Future<Uint8List> loadAttachmentBytes(String path) async {
+  Future<Uint8List> loadAttachmentBytes(
+    String path, {
+    String? fileName,
+    String? mimeType,
+    String? conversationId,
+    String? createdAt,
+  }) async {
     final userId = currentUserId;
     final cached = await OfflineCache.instance.readMedia(userId, path);
     if (cached != null) return cached;
@@ -643,8 +649,21 @@ class MessagingRepository {
       throw StateError('Attachment download failed (status code).');
     }
     final bytes = response.bodyBytes;
-    await OfflineCache.instance.writeMedia(userId, path, bytes);
+    await OfflineCache.instance.writeMedia(userId, path, bytes, metadata: {
+      if (fileName != null) 'file_name': fileName,
+      if (mimeType != null) 'mime_type': mimeType,
+      if (conversationId != null) 'conversation_id': conversationId,
+      if (createdAt != null) 'created_at': createdAt,
+    });
     return bytes;
+  }
+
+  Future<List<Map<String, dynamic>>> loadDownloadedMedia() {
+    return OfflineCache.instance.listMedia(currentUserId);
+  }
+
+  Future<void> clearDownloadedMedia() {
+    return OfflineCache.instance.clearMedia(currentUserId);
   }
 
   Future<bool> isAttachmentDownloaded(String path) async {
