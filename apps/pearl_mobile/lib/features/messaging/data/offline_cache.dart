@@ -17,10 +17,6 @@ class OfflineCache {
   static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
   final Map<String, Box<dynamic>> _boxes = {};
 
-  static Future<void> initializeHive() async {
-    // Hive.initFlutter() is called by main.dart through hive_ce_flutter.
-  }
-
   Future<Box<dynamic>> _boxFor(String userId) async {
     final existing = _boxes[userId];
     if (existing != null && existing.isOpen) return existing;
