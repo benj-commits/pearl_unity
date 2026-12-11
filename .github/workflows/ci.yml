@@ -5,6 +5,9 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   admin:
     runs-on: ubuntu-latest
@@ -30,18 +33,65 @@ jobs:
     defaults:
       run:
         working-directory: apps/pearl_mobile
+    env:
+      SUPABASE_URL: https://example.supabase.co
+      SUPABASE_ANON_KEY: ci-placeholder-key
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-      - run: flutter create --platforms=web,android --project-name pearl_mobile .
+      - name: Generate platform runners
+        run: flutter create --platforms=web,android --project-name pearl_mobile --org com.pearlunity .
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
-      - name: Compile Flutter Web for browser
+      - name: Build Flutter Web
         run: >
           flutter build web --release
-          --dart-define=SUPABASE_URL=https://example.supabase.co
-          --dart-define=SUPABASE_ANON_KEY=ci-placeholder-key
+          --dart-define=SUPABASE_URL="$SUPABASE_URL"
+          --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
+      - name: Enable Android core library desugaring
+        run: |
+          python3 - <<"PY"
+          from pathlib import Path
+          import re
+
+          gradle_file = Path("android/app/build.gradle.kts")
+          if not gradle_file.exists():
+              raise SystemExit("Generated Android Gradle Kotlin file not found")
+          text = gradle_file.read_text()
+          if "isCoreLibraryDesugaringEnabled" not in text:
+              match = re.search(r"(?m)^([ \\t]*)compileOptions[ \\t]*\\{[ \\t]*$", text)
+              if match is None:
+                  raise SystemExit("compileOptions block not found")
+              text = text[:match.end()] + "\\n" + match.group(1) + "    isCoreLibraryDesugaringEnabled = true" + text[match.end():]
+          if "desugar_jdk_libs" not in text:
+              match = re.search(r"(?m)^([ \\t]*)dependencies[ \\t]*\\{[ \\t]*$", text)
+              dependency = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
+              if match is None:
+                  text += "\\ndependencies {\\n    " + dependency + "\\n}\\n"
+              else:
+                  text = text[:match.end()] + "\\n" + match.group(1) + "    " + dependency + text[match.end():]
+          gradle_file.write_text(text)
+          PY
+      - name: Build preview APK
+        run: >
+          flutter build apk --release
+          --dart-define=SUPABASE_URL="$SUPABASE_URL"
+          --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
+      - name: Upload Flutter Web preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: pearl-unity-flutter-web-preview
+          path: apps/pearl_mobile/build/web
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload Android preview APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pearl-unity-android-preview-apk
+          path: apps/pearl_mobile/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
