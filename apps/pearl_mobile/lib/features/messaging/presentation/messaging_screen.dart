@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,26 +22,43 @@ class _MessagingScreenState extends ConsumerState<MessagingScreen> {
   List<Map<String, dynamic>> _people = [];
   bool _searching = false;
   String? _searchError;
+  Timer? _searchDebounce;
+  int _searchRequest = 0;
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _search.dispose();
     super.dispose();
   }
 
-  Future<void> _findPeople(String value) async {
-    if (value.trim().length < 2) {
-      setState(() { _people = []; _searchError = null; });
+  void _findPeople(String value) {
+    _searchDebounce?.cancel();
+    final request = ++_searchRequest;
+    if (value.trim().length < 3) {
+      setState(() { _people = []; _searchError = null; _searching = false; });
       return;
     }
     setState(() { _searching = true; _searchError = null; });
+    _searchDebounce = Timer(const Duration(milliseconds: 350), () async {
+      try {
+        final result = await ref.read(messagingRepositoryProvider).searchPeople(value);
+        if (mounted && request == _searchRequest) setState(() => _people = result);
+      } catch (_) {
+        if (mounted && request == _searchRequest) {
+          setState(() => _searchError = 'Could not search people. Check your connection and try again.');
+        }
+      } finally {
+        if (mounted && request == _searchRequest) setState(() => _searching = false);
+      }
+    });
+  }
+
+  Future<void> _refreshConversations() async {
     try {
-      final result = await ref.read(messagingRepositoryProvider).searchPeople(value);
-      if (mounted) setState(() => _people = result);
+      await ref.refresh(conversationsProvider.future);
     } catch (_) {
-      if (mounted) setState(() => _searchError = 'Could not search people.');
-    } finally {
-      if (mounted) setState(() => _searching = false);
+      // The provider exposes the error state in the conversation list.
     }
   }
 
@@ -89,8 +108,11 @@ class _MessagingScreenState extends ConsumerState<MessagingScreen> {
           icon: const Icon(Icons.group_add_outlined)),
       ]),
       bottomNavigationBar: const PearlBottomNavigation(currentIndex: 1),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      body: RefreshIndicator(
+        onRefresh: _refreshConversations,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
         children: [
           TextField(
             controller: _search,
@@ -164,6 +186,7 @@ class _MessagingScreenState extends ConsumerState<MessagingScreen> {
                   }).toList()),
           ),
         ],
+        ),
       ),
     );
   }
