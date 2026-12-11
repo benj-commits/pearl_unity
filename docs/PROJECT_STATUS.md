@@ -179,7 +179,7 @@ Security and delivery notes: push payloads contain only notification ID, convers
 - [x] Added restrictive active-Pearl-session policies to Moments, Circles, Circle members, call sessions and Vault files. Added active-session checks to circle helpers and Pearl AI quota consumption.
 - [x] Optimized five notification/presence RLS policies to evaluate auth.uid() once per statement.
 - [ ] Supabase migration history is not initialized in this project: list_migrations returned no entries and supabase_migrations.schema_migrations was absent. These changes were applied directly with SQL after review; do not run a blind db push. Reconstruct and baseline the existing schema before enabling automated migration deployment.
-- [ ] Edge Functions are still not deployed. push-notification requires PEARL_PUSH_WEBHOOK_SECRET, FIREBASE_PROJECT_ID and FIREBASE_SERVICE_ACCOUNT_JSON; pearl-ai requires PEARL_AI_API_KEY. Configure secrets server-side, then deploy and configure the notifications database webhook.
+- [x] Deployed Supabase Edge Functions push-notification and pearl-ai; both report ACTIVE. Runtime configuration is still pending: push-notification requires PEARL_PUSH_WEBHOOK_SECRET, FIREBASE_PROJECT_ID and FIREBASE_SERVICE_ACCOUNT_JSON plus a Database Webhook on public.notifications; pearl-ai requires PEARL_AI_API_KEY.
 - [ ] Enable leaked-password protection in Supabase Auth settings.
 - [ ] Run pgTAP and authenticated multi-user RLS tests, plus mobile/browser tests. Schema inspection is not runtime verification.
 - [ ] Calls currently store request/history records only; live audio/video needs WebRTC signaling, TURN credentials and trusted call-state mutation.
@@ -211,3 +211,5 @@ The Supabase project was ACTIVE_HEALTHY during this check. The advisor still rep
 - [x] Added indexes for every previously unindexed single-column foreign key and removed the duplicate messages conversation/created index. A follow-up catalog check found zero unindexed foreign keys and one remaining messages index for that key.
 - [x] GitHub CI passed for Flutter analyze/tests and the admin lint/typecheck/test/build pipeline; Flutter Web build and Pages deployment passed. Supabase disposable-database migration/regression tests passed.
 - [ ] Android APK workflow still fails at Supabase API verification with HTTP 401. The workflow confirms both secrets are present, but the configured SUPABASE_URL and/or SUPABASE_ANON_KEY is not accepted by the project. Update those two GitHub Actions repository secrets with the current Pearl Unity project URL and its publishable/anon key, then rerun the workflow. Secret values were not read or changed.
+
+- [x] Deployed push-notification and pearl-ai Edge Functions to Supabase; both report ACTIVE. Their server-side secrets and the notifications Database Webhook are still required before real delivery/AI requests can succeed.
