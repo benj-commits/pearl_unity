@@ -11,6 +11,8 @@ import '../../features/auth/presentation/register_screen.dart';
 import '../../features/auth/presentation/phone_auth_screen.dart';
 import '../../features/auth/presentation/device_sessions_screen.dart';
 import '../../features/auth/presentation/session_setup_screen.dart';
+import '../../features/connect/presentation/connect_screen.dart';
+import '../../features/modules/presentation/pearl_module_screen.dart';
 import '../session/session_registration_state.dart';
 import '../session/auth_session_claim.dart';
 import '../../features/home/presentation/home_screen.dart';
@@ -64,6 +66,15 @@ final appRouter = GoRouter(
   },
   routes: [
     GoRoute(path: '/home', builder: (context, state) => const HomeScreen()),
+    GoRoute(path: '/connect', builder: (context, state) => const ConnectScreen()),
+    GoRoute(path: '/calls', builder: (context, state) => const PearlModuleScreen(module: 'Calls')),
+    GoRoute(path: '/moments', builder: (context, state) => const PearlModuleScreen(module: 'Moments')),
+    GoRoute(path: '/communities', builder: (context, state) => const PearlModuleScreen(module: 'Communities')),
+    GoRoute(path: '/circles', builder: (context, state) => const PearlModuleScreen(module: 'Circles')),
+    GoRoute(path: '/translate', builder: (context, state) => const PearlModuleScreen(module: 'Translate')),
+    GoRoute(path: '/pearl-ai', builder: (context, state) => const PearlModuleScreen(module: 'Pearl AI')),
+    GoRoute(path: '/vault', builder: (context, state) => const PearlModuleScreen(module: 'Vault')),
+    GoRoute(path: '/pearl-lite', builder: (context, state) => const PearlModuleScreen(module: 'Pearl Lite')),
     GoRoute(path: '/chats', builder: (context, state) => const MessagingScreen()),
     GoRoute(path: '/notifications', builder: (context, state) => const NotificationsScreen()),
     GoRoute(path: '/groups/new', builder: (context, state) => const GroupCreateScreen()),

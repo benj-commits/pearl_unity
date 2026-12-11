@@ -40,16 +40,20 @@ class MessagingRepository {
 
   Future<List<Map<String, dynamic>>> searchPeople(String query) async {
     final cleaned = query.trim();
-    if (cleaned.length < 2) return [];
-    final rows = await _client.from('profiles')
-        .select('id, username, display_name, avatar_path')
-        .neq('id', currentUserId)
-        .eq('is_discoverable', true)
-        .ilike('display_name', '%$cleaned%')
-        .limit(20);
-    final blocked = await _client.rpc('list_blocked_users');
-    final blockedIds = (blocked as List).map((row) => row['blocked_id'] as String).toSet();
-    return rows.where((row) => !blockedIds.contains(row['id'] as String)).toList();
+    if (cleaned.length < 3) return [];
+    final rows = await _client.rpc(
+      'search_discoverable_people',
+      params: {'search_term': cleaned},
+    ) as List;
+    return rows.map<Map<String, dynamic>>((row) {
+      final person = Map<String, dynamic>.from(row as Map);
+      return <String, dynamic>{
+        'id': person['user_id'] as String,
+        'username': person['username'],
+        'display_name': person['display_name'],
+        'avatar_path': person['avatar_path'],
+      };
+    }).toList();
   }
 
   Future<String> startDirectConversation(String userId) async {
