@@ -639,7 +639,17 @@ class MessagingRepository {
   }) async {
     final userId = currentUserId;
     final cached = await OfflineCache.instance.readMedia(userId, path);
-    if (cached != null) return cached;
+    if (cached != null) {
+      if (fileName != null || mimeType != null || conversationId != null || createdAt != null) {
+        await OfflineCache.instance.writeMedia(userId, path, cached, metadata: {
+          if (fileName != null) 'file_name': fileName,
+          if (mimeType != null) 'mime_type': mimeType,
+          if (conversationId != null) 'conversation_id': conversationId,
+          if (createdAt != null) 'created_at': createdAt,
+        });
+      }
+      return cached;
+    }
 
     final signedUrl = await createAttachmentUrl(path);
     final response = await http.get(Uri.parse(signedUrl)).timeout(
