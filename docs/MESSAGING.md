@@ -115,3 +115,21 @@ Group admins can invite discoverable users. Invitations are private to the invit
 Text messages that fail due to connectivity exceptions are retained in account-scoped platform secure storage. The chat retries that conversation's queue on entry and when the connectivity plugin reports a restored network, and users can manually retry from the pending-message banner. Client-generated UUIDs are used as message primary keys so a retry after an ambiguous network timeout can confirm whether the original insert committed. The queue is limited to 500 messages per account. Server authorization, RLS, blocked-user and rate-limit errors are not treated as offline failures.
 
 Only text messages are queued. Media/voice uploads need a live connection. This is not background delivery, and queued plaintext is protected by platform secure storage but is not E2EE. Native Android/iOS runner generation and device-level plugin verification remain required.
+
+## Offline archive and media cache
+
+The Flutter client now has an encrypted, account-scoped local cache backed by Hive CE. Native Flutter targets use local app storage and Flutter Web uses browser IndexedDB. The per-account AES key is stored separately through Flutter Secure Storage.
+
+- The conversation list and each opened conversation's message history are cached after successful Supabase reads. The app can return those saved records when a read fails because of a socket, HTTP client, or timeout connectivity error.
+- The message stream emits the last saved conversation history before listening for live Supabase updates. New live snapshots replace the local cached snapshot.
+- Images and voice notes are fetched through a Supabase signed URL the first time they are opened/played and then stored in the encrypted account cache. Subsequent image rendering and voice playback can use the local bytes without a network request.
+- Attachment metadata remains in the message record; cached bytes are keyed by the private Storage object path and scoped to the signed-in account.
+- The existing text outbox remains separate in platform secure storage and retries pending text when connectivity returns.
+
+### Offline limitations and next work
+
+- The first-time fetch of a conversation or media item still requires connectivity. A new device cannot show content it has never synchronised or downloaded.
+- File/document local-open UX, explicit download controls, cache size/retention settings, and a user-facing storage manager remain to be implemented. Opening a document still requires the normal signed URL flow even if its bytes have been cached.
+- This milestone does not yet provide a full background sync worker, resumable/offline media upload queue, conflict resolution for concurrent edits, or guaranteed cross-device push delivery. Those require separate work and device testing.
+- Local cache encryption protects data at rest on supported platforms but is not end-to-end encryption. Supabase remains the server source of truth; RLS still controls online reads.
+- Verify offline behaviour on physical Android/iOS devices and supported browsers, including account switching, logout, storage pressure, and loss of group membership, before public release.
