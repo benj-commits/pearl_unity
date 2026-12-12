@@ -40,6 +40,7 @@ jobs:
             exit 1
           fi
           SUPABASE_URL=http://127.0.0.1:54321 SUPABASE_ANON_KEY="$anon_key" node supabase/tests/session_binding.local.mjs
+          SUPABASE_URL=http://127.0.0.1:54321 SUPABASE_ANON_KEY="$anon_key" node supabase/tests/profile_read_scope.local.mjs
       - name: Stop disposable Supabase
         if: always()
         run: supabase stop --no-backup
