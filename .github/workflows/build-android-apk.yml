@@ -40,11 +40,12 @@ jobs:
             exit 1
           fi
       - name: Verify Supabase API access
-        run: >
-          curl --fail --silent --show-error
-          --header "apikey: $SUPABASE_ANON_KEY"
-          "$SUPABASE_URL/rest/v1/"
-          --output /dev/null
+        run: |
+          curl --fail --silent --show-error \
+            --header "apikey: $SUPABASE_ANON_KEY" \
+            --header "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            "$SUPABASE_URL/rest/v1/" \
+            --output /dev/null
       - name: Generate Android runner
         run: flutter create --platforms=android --project-name pearl_mobile --org com.pearlunity .
       - name: Enable core library desugaring

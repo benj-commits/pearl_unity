@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/pearl_theme.dart';
+import '../../../core/theme/pearl_brand_mark.dart';
 import '../../../core/widgets/pearl_bottom_navigation.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -26,7 +27,7 @@ class HomeScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Row(
           children: [
-            Icon(Icons.diamond_outlined, color: PearlTheme.red, size: 25),
+            PearlBrandMark(size: 30),
             SizedBox(width: 9),
             Text('Pearl Unity'),
           ],
@@ -41,8 +42,12 @@ class HomeScreen extends StatelessWidget {
         ],
       ),
       bottomNavigationBar: const PearlBottomNavigation(currentIndex: 0),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1180),
+          child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
         children: [
           _UgandaWelcomeCard(onExplore: () => context.push('/chats')),
           const SizedBox(height: 25),
@@ -59,11 +64,15 @@ class HomeScreen extends StatelessWidget {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: _modules.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              mainAxisSpacing: 12,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: MediaQuery.sizeOf(context).width >= 1180
+                  ? 4
+                  : MediaQuery.sizeOf(context).width >= 760
+                      ? 3
+                      : 2,
+              mainAxisSpacing: 14,
               crossAxisSpacing: 12,
-              childAspectRatio: 1.27,
+              childAspectRatio: MediaQuery.sizeOf(context).width >= 760 ? 1.35 : 1.18,
             ),
             itemBuilder: (context, index) {
               final item = _modules[index];
@@ -165,6 +174,8 @@ class HomeScreen extends StatelessWidget {
             ),
           ),
         ],
+          ),
+        ),
       ),
     );
   }
@@ -195,7 +206,7 @@ String _moduleScenery(String name) {
     'Pearl Lite': 'photo-1464822759023-fed622ff2c3b',
   };
   final photo = photos[name] ?? 'photo-1500530855697-b586d89ba3ee';
-  return 'https://images.unsplash.com/$photo?w=900&q=85&fit=crop';
+  return 'https://images.unsplash.com/$photo?w=760&q=70&fit=crop';
 }
 
 Color _moduleAccent(String name) {
@@ -274,7 +285,7 @@ class _UgandaWelcomeCard extends StatelessWidget {
                           color: PearlTheme.yellow,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Icon(Icons.diamond_outlined, color: PearlTheme.black, size: 22),
+                        child: const PearlBrandMark(size: 34),
                       ),
                       const SizedBox(width: 11),
                       const Expanded(

@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/config/app_config.dart';
 import 'core/routing/app_router.dart';
 import 'core/theme/pearl_theme.dart';
+import 'core/theme/pearl_brand_mark.dart';
 
 class PearlUnityApp extends StatelessWidget {
   const PearlUnityApp({super.key, required this.config});
@@ -39,7 +40,7 @@ class ConfigurationRequiredScreen extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.diamond_outlined, size: 64, color: PearlTheme.red),
+              const PearlBrandMark(size: 104),
               const SizedBox(height: 16),
               Text('Pearl Unity', style: Theme.of(context).textTheme.headlineMedium),
               const SizedBox(height: 8),
