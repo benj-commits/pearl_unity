@@ -45,6 +45,13 @@ jobs:
       - name: Generate platform runners
         run: flutter create --platforms=web,android --project-name pearl_mobile --org com.pearlunity .
       - run: flutter pub get
+      - name: Verify live Supabase Auth endpoint
+        run: |
+          curl --fail --silent --show-error \
+            --header "apikey: $SUPABASE_ANON_KEY" \
+            --header "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            "$SUPABASE_URL/auth/v1/settings" \
+            --output /dev/null
       - run: flutter analyze
       - run: flutter test
       - name: Build Flutter Web
