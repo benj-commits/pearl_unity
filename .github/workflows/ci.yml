@@ -15,8 +15,8 @@ jobs:
       run:
         working-directory: apps/pearl_admin
     env:
-      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-key
+      NEXT_PUBLIC_SUPABASE_URL: https://hrdqyjwfeleymqnlthpp.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_gqYSGkHgvyEy0_4xHcB-BQ_s1MbeV6D
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -34,8 +34,8 @@ jobs:
       run:
         working-directory: apps/pearl_mobile
     env:
-      SUPABASE_URL: https://example.supabase.co
-      SUPABASE_ANON_KEY: ci-placeholder-key
+      SUPABASE_URL: https://hrdqyjwfeleymqnlthpp.supabase.co
+      SUPABASE_ANON_KEY: sb_publishable_gqYSGkHgvyEy0_4xHcB-BQ_s1MbeV6D
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
