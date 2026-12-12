@@ -29,6 +29,17 @@ jobs:
         run: supabase db reset
       - name: Run database regression tests
         run: supabase test db
+      - name: Run local Auth and profile privacy integration tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          local_env="$(supabase status --output env)"
+          anon_key="$(printf '%s\n' "$local_env" | sed -nE 's/^ANON_KEY="?([^"]*)"?$/\1/p')"
+          if [[ -z "$anon_key" ]]; then
+            echo "::error::Could not read the disposable local anon key."
+            exit 1
+          fi
+          SUPABASE_URL=http://127.0.0.1:54321 SUPABASE_ANON_KEY="$anon_key" node supabase/tests/session_binding.local.mjs
       - name: Stop disposable Supabase
         if: always()
         run: supabase stop --no-backup
