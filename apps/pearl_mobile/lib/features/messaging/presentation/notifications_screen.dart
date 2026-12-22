@@ -110,7 +110,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                       const Text('Your Pearl updates',
                         style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
                       const SizedBox(height: 4),
-                      Text(unreadCount.toString() + ' unread notifications',
+                      Text('$unreadCount unread notifications',
                         style: const TextStyle(color: Color(0xFFE3DED3), fontSize: 12)),
                     ],
                   ),
