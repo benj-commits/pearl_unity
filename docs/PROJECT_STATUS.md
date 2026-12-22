@@ -168,3 +168,48 @@ Security and delivery notes: push payloads contain only notification ID, convers
 - Important: registry revocation is not Supabase Auth token revocation; production remote logout requires trusted server-side Auth Admin integration and request enforcement.
 - No SMS provider, Supabase project, production database, deployment or Graphens files were touched.
 - Flutter/Dart/pgTAP/live OTP/device tests were not run in this environment.
+
+
+## Live Supabase reconciliation — 2026-12-11
+
+- [x] Connected project inspected before changes; existing account, conversation, message and media records were preserved.
+- [x] Applied repository migrations 0013–0017 in order: Connect discovery, server-owned message/report timestamps, Moments/Circles/call-record/Vault/Pearl AI schema, circle RLS helper correction, and call-session mutation lockdown.
+- [x] Verified all six new public tables exist with RLS enabled; Vault storage is private; Connect and Pearl AI quota RPCs exist; message/report insert grants are restricted to payload columns; call-session UPDATE is denied.
+- [x] Restricted EXECUTE on the RLS auto-enable event-trigger function to its owner; the event trigger remains enabled.
+- [x] Added restrictive active-Pearl-session policies to Moments, Circles, Circle members, call sessions and Vault files. Added active-session checks to circle helpers and Pearl AI quota consumption.
+- [x] Optimized five notification/presence RLS policies to evaluate auth.uid() once per statement.
+- [ ] Supabase migration history is not initialized in this project: list_migrations returned no entries and supabase_migrations.schema_migrations was absent. These changes were applied directly with SQL after review; do not run a blind db push. Reconstruct and baseline the existing schema before enabling automated migration deployment.
+- [x] Deployed Supabase Edge Functions push-notification and pearl-ai; both report ACTIVE. Runtime configuration is still pending: push-notification requires PEARL_PUSH_WEBHOOK_SECRET, FIREBASE_PROJECT_ID and FIREBASE_SERVICE_ACCOUNT_JSON plus a Database Webhook on public.notifications; pearl-ai requires PEARL_AI_API_KEY.
+- [ ] Enable leaked-password protection in Supabase Auth settings.
+- [ ] Run pgTAP and authenticated multi-user RLS tests, plus mobile/browser tests. Schema inspection is not runtime verification.
+- [ ] Calls currently store request/history records only; live audio/video needs WebRTC signaling, TURN credentials and trusted call-state mutation.
+- [ ] Moments currently support text posts in the client; media upload, expiry cleanup and moderation remain.
+- [ ] Vault files are stored privately in cloud storage; client offline retention and preview support need a separate pass.
+
+The Supabase project was ACTIVE_HEALTHY during this check. The advisor still reports intentional authenticated SECURITY DEFINER RPCs (review each function rather than revoking them wholesale), one duplicate messages index, 18 unindexed foreign keys, seven currently unused indexes, and leaked-password protection disabled. The pearl_ai_usage table intentionally has no direct client policies or grants; quota changes go through its guarded RPC.
+
+
+## Live Supabase reconciliation — 2026-12-11
+
+- [x] Connected project inspected before changes; existing account, conversation, message and media records were preserved.
+- [x] Applied repository migrations 0013–0017 in order: Connect discovery, server-owned message/report timestamps, Moments/Circles/call-record/Vault/Pearl AI schema, circle RLS helper correction, and call-session mutation lockdown.
+- [x] Verified all six new public tables exist with RLS enabled; Vault storage is private; Connect and Pearl AI quota RPCs exist; message/report insert grants are restricted to payload columns; call-session UPDATE is denied.
+- [x] Restricted EXECUTE on the RLS auto-enable event-trigger function to its owner; the event trigger remains enabled.
+- [x] Added restrictive active-Pearl-session policies to Moments, Circles, Circle members, call sessions and Vault files. Added active-session checks to circle helpers and Pearl AI quota consumption.
+- [x] Optimized five notification/presence RLS policies to evaluate auth.uid() once per statement.
+- [ ] Supabase migration history is not initialized in this project: list_migrations returned no entries and supabase_migrations.schema_migrations was absent. These changes were applied directly with SQL after review; do not run a blind db push. Reconstruct and baseline the existing schema before enabling automated migration deployment.
+- [ ] Edge Functions are still not deployed. push-notification requires PEARL_PUSH_WEBHOOK_SECRET, FIREBASE_PROJECT_ID and FIREBASE_SERVICE_ACCOUNT_JSON; pearl-ai requires PEARL_AI_API_KEY. Configure secrets server-side, then deploy and configure the notifications database webhook.
+- [ ] Enable leaked-password protection in Supabase Auth settings.
+- [ ] Run pgTAP and authenticated multi-user RLS tests, plus mobile/browser tests. Schema inspection is not runtime verification.
+- [ ] Calls currently store request/history records only; live audio/video needs WebRTC signaling, TURN credentials and trusted call-state mutation.
+- [ ] Moments currently support text posts in the client; media upload, expiry cleanup and moderation remain.
+- [ ] Vault files are stored privately in cloud storage; client offline retention and preview support need a separate pass.
+
+The Supabase project was ACTIVE_HEALTHY during this check. The advisor still reports intentional authenticated SECURITY DEFINER RPCs (review each function rather than revoking them wholesale), one duplicate messages index, 18 unindexed foreign keys, seven currently unused indexes, and leaked-password protection disabled. The pearl_ai_usage table intentionally has no direct client policies or grants; quota changes go through its guarded RPC.
+
+- [x] Added participant-checked call request transitions (accept, decline, cancel, end) through a guarded RPC; direct client UPDATE remains revoked. Flutter Calls UI now exposes the allowed actions. This records call state only; WebRTC/TURN media is not implemented.
+- [x] Added indexes for every previously unindexed single-column foreign key and removed the duplicate messages conversation/created index. A follow-up catalog check found zero unindexed foreign keys and one remaining messages index for that key.
+- [x] GitHub CI passed for Flutter analyze/tests and the admin lint/typecheck/test/build pipeline; Flutter Web build and Pages deployment passed. Supabase disposable-database migration/regression tests passed.
+- [ ] Android APK workflow still fails at Supabase API verification with HTTP 401. The workflow confirms both secrets are present, but the configured SUPABASE_URL and/or SUPABASE_ANON_KEY is not accepted by the project. Update those two GitHub Actions repository secrets with the current Pearl Unity project URL and its publishable/anon key, then rerun the workflow. Secret values were not read or changed.
+
+- [x] Deployed push-notification and pearl-ai Edge Functions to Supabase; both report ACTIVE. Their server-side secrets and the notifications Database Webhook are still required before real delivery/AI requests can succeed.

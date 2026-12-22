@@ -452,26 +452,49 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if (mounted) setState(() => _recording = false);
   }
 
-  Future<void> _openAttachment(String path) async {
+  Future<void> _openAttachment(
+    String path, {
+    String? fileName,
+    String? mimeType,
+    String? createdAt,
+  }) async {
     try {
-      final url = await ref.read(messagingRepositoryProvider).createAttachmentUrl(path);
+      final repository = ref.read(messagingRepositoryProvider);
+      // Warm the encrypted local media cache before opening the remote copy.
+      await repository.loadAttachmentBytes(
+        path,
+        fileName: fileName,
+        mimeType: mimeType,
+        conversationId: widget.conversationId,
+        createdAt: createdAt,
+      );
+      final url = await repository.createAttachmentUrl(path);
       final opened = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
       if (!opened && mounted) setState(() => _error = 'Could not open this attachment.');
     } catch (_) {
-      if (mounted) setState(() => _error = 'Attachment unavailable. Check your connection or access.');
+      if (mounted) {
+        setState(() => _error = 'This attachment may be saved on this device. Open Offline media to view saved items.');
+        await context.push('/media');
+      }
     }
   }
 
-  Future<void> _playVoice(String messageId, String path) async {
+  Future<void> _playVoice(String messageId, String path, Map<String, dynamic> message) async {
     try {
       if (_playingMessageId == messageId) {
         await _audioPlayer.pause();
         if (mounted) setState(() => _playingMessageId = null);
         return;
       }
-      final url = await ref.read(messagingRepositoryProvider).createAttachmentUrl(path);
+      final bytes = await ref.read(messagingRepositoryProvider).loadAttachmentBytes(
+        path,
+        fileName: message['attachment_name'] as String?,
+        mimeType: message['attachment_mime_type'] as String?,
+        conversationId: widget.conversationId,
+        createdAt: message['created_at'] as String?,
+      );
       await _audioPlayer.stop();
-      await _audioPlayer.play(UrlSource(url));
+      await _audioPlayer.play(BytesSource(bytes));
       if (mounted) setState(() => _playingMessageId = messageId);
     } catch (_) {
       if (mounted) setState(() => _error = 'Unable to play this voice note.');
@@ -520,7 +543,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         IconButton(
           visualDensity: VisualDensity.compact,
           color: foreground,
-          onPressed: () => _playVoice(message['id'] as String, path),
+          onPressed: () => _playVoice(message['id'] as String, path, message),
           icon: Icon(isPlaying ? Icons.pause_circle_filled : Icons.play_circle_fill),
         ),
         Text('Voice note  ${durationSeconds}s', style: TextStyle(color: foreground)),
@@ -528,8 +551,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
 
     if (type == 'image' && path != null) {
-      return FutureBuilder<String>(
-        future: ref.read(messagingRepositoryProvider).createAttachmentUrl(path),
+      return FutureBuilder<Uint8List>(
+        future: ref.read(messagingRepositoryProvider).loadAttachmentBytes(
+          path,
+          fileName: name,
+          mimeType: message['attachment_mime_type'] as String?,
+          conversationId: widget.conversationId,
+          createdAt: message['created_at'] as String?,
+        ),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return const SizedBox(width: 180, height: 90,
@@ -540,10 +569,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               child: Center(child: CircularProgressIndicator(strokeWidth: 2)));
           }
           return InkWell(
-            onTap: () => _openAttachment(path),
+            onTap: () => _openAttachment(
+              path,
+              fileName: name,
+              mimeType: message['attachment_mime_type'] as String?,
+              createdAt: message['created_at'] as String?,
+            ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(10),
-              child: Image.network(snapshot.data!, width: 210, height: 170,
+              child: Image.memory(snapshot.data!, width: 210, height: 170,
                 fit: BoxFit.cover,
                 errorBuilder: (context, error, stack) => const SizedBox(
                   width: 180, height: 90,
@@ -558,7 +592,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if ((type == 'image' || type == 'file') && path != null) {
       final icon = type == 'image' ? Icons.image_outlined : Icons.insert_drive_file_outlined;
       return InkWell(
-        onTap: () => _openAttachment(path),
+        onTap: () => _openAttachment(
+          path,
+          fileName: name,
+          mimeType: message['attachment_mime_type'] as String?,
+          createdAt: message['created_at'] as String?,
+        ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(icon, color: foreground),
           const SizedBox(width: 8),

@@ -41,14 +41,18 @@ select throws_ok(
   $$insert into public.messages(conversation_id, sender_id, body) values ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000001', 'message after unblock')$$,
   '42501', null, 'message insert remains denied after failed unblock'
 );
-select throws_ok($$do $body$ begin for i in 1..5 loop insert into public.messages(conversation_id, sender_id, body) values ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000001', 'rate test ' || i); end loop; end $body$$, '42501', null, 'bulk message writes fail closed without active session');
+select throws_ok($throws$do $body$ begin for i in 1..5 loop insert into public.messages(conversation_id, sender_id, body) values ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000001', 'rate test ' || i); end loop; end $body$; $throws$, '42501', null, 'bulk message writes fail closed without active session');
 select throws_ok(
   $$insert into public.messages(conversation_id, sender_id, body) values ('21000000-0000-4000-8000-000000000001', '11000000-0000-4000-8000-000000000001', 'rate limit test')$$,
   '42501', null, 'message write remains blocked before throttle logic'
 );
 
+-- Seed privileged fixture data outside the active-session RLS gate; the
+-- server trigger still verifies the synthetic reporter claim above.
+reset role;
 insert into public.reports(reporter_id, target_type, target_id, reason)
 values ('11000000-0000-4000-8000-000000000001', 'profile', '11000000-0000-4000-8000-000000000002', 'Safety test report');
+set local role authenticated;
 select throws_ok($$select public.review_report((select id from public.reports where reason = 'Safety test report'), 'resolved')$$, '42501', 'An active Pearl Unity session is required', 'ordinary unregistered user cannot review reports');
 select set_config('request.jwt.claim.sub', '11000000-0000-4000-8000-000000000003', true);
 select set_config('request.jwt.claims', jsonb_build_object('role','authenticated','sub','11000000-0000-4000-8000-000000000003','session_id','91000000-0000-4000-8000-000000000003')::text, true);

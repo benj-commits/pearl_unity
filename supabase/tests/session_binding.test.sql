@@ -7,9 +7,13 @@ select plan(42);
 
 insert into auth.users (id, aud, role, email, encrypted_password, email_confirmed_at,
                         raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
-values ('10000000-0000-4000-8000-000000000012', 'authenticated', 'authenticated',
-        'pearl-session-binding@test.invalid', '', now(), '{}',
-        '{"display_name":"Session Binding Test"}', now(), now())
+values
+  ('10000000-0000-4000-8000-000000000012', 'authenticated', 'authenticated',
+   'pearl-session-binding@test.invalid', '', now(), '{}',
+   '{"display_name":"Session Binding Test"}', now(), now()),
+  ('10000000-0000-4000-8000-000000000013', 'authenticated', 'authenticated',
+   'pearl-session-peer@test.invalid', '', now(), '{}',
+   '{"display_name":"Session Binding Peer"}', now(), now())
 on conflict (id) do nothing;
 
 insert into public.conversations (id, kind, created_by)
@@ -17,8 +21,12 @@ values ('20000000-0000-4000-8000-000000000012', 'direct',
         '10000000-0000-4000-8000-000000000012')
 on conflict (id) do nothing;
 insert into public.conversation_members (conversation_id, user_id)
-values ('20000000-0000-4000-8000-000000000012', '10000000-0000-4000-8000-000000000012')
+values
+  ('20000000-0000-4000-8000-000000000012', '10000000-0000-4000-8000-000000000012'),
+  ('20000000-0000-4000-8000-000000000012', '10000000-0000-4000-8000-000000000013')
 on conflict do nothing;
+-- The trigger requires the sender claim even for privileged fixture inserts.
+select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000012', true);
 insert into public.messages (id, conversation_id, sender_id, body)
 values ('30000000-0000-4000-8000-000000000012',
         '20000000-0000-4000-8000-000000000012',

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 
 export default async function DashboardPage() {
@@ -9,46 +10,52 @@ export default async function DashboardPage() {
   ]);
 
   const stats = [
-    ["Registered profiles", profiles.count ?? "—"],
-    ["Communities", communities.count ?? "—"],
-    ["Open reports", reports.count ?? "—"],
-    ["System status", "Development"],
+    { label: "Registered profiles", value: profiles.count ?? "—", icon: "♙", tone: "yellow", detail: "Profiles in Pearl Unity" },
+    { label: "Communities", value: communities.count ?? "—", icon: "♧", tone: "purple", detail: "Created communities" },
+    { label: "Open reports", value: reports.count ?? "—", icon: "⚑", tone: "red", detail: "Awaiting review" },
+    { label: "System status", value: "Development", icon: "✓", tone: "green", detail: "Current environment" },
   ];
 
   return (
-    <main className="content">
-      <div className="page-heading">
-        <div><span className="eyebrow">OVERVIEW</span><h1>Dashboard</h1>
+    <main className="content dashboard-content">
+      <div className="page-heading dashboard-heading">
+        <div>
+          <h1>Dashboard</h1>
           <p className="muted">A live overview of the connected Pearl Unity development environment.</p>
         </div>
         <span className="environment-pill"><i /> Development</span>
       </div>
 
-      <section className="dashboard-hero" aria-label="Pearl Unity brand welcome">
+      <section className="dashboard-hero" aria-label="Pearl Unity welcome">
         <div className="dashboard-hero-content">
-          <span className="dashboard-hero-kicker">INSPIRED BY UGANDA · BUILT FOR EVERYONE</span>
-          <h2>One world.<br />One connection.</h2>
+          <h2>One world. <span>One connection.</span></h2>
           <p>Welcome to the Pearl Unity operations space.</p>
-          <div className="dashboard-flag" aria-label="Ugandan flag colours">
-            <span /><span /><span /><span /><span /><span />
-          </div>
         </div>
-        <div className="dashboard-hero-credit">
-          Lake Bunyonyi, Uganda · Photo: flowcomm / Wikimedia Commons · CC BY 2.0
-        </div>
+        <div className="dashboard-hero-location"><span aria-hidden="true">●</span> Lake Bunyonyi, Uganda</div>
+        <div className="dashboard-flag" aria-label="Ugandan flag colours"><span /><span /><span /></div>
       </section>
 
-      <div className="cards">
-        {stats.map(([label, value], index) => <article className="card" key={label}>
-          <span className={`stat-mark stat-${index}`} aria-hidden="true" />
-          <p className="muted">{label}</p><h2>{value}</h2>
+      <section className="dashboard-stats" aria-label="Platform statistics">
+        {stats.map((stat) => <article className="dashboard-stat-card" key={stat.label}>
+          <div className={`dashboard-stat-icon ${stat.tone}`} aria-hidden="true">{stat.icon}</div>
+          <div className="dashboard-stat-copy">
+            <p>{stat.label}</p>
+            <h2>{stat.value}</h2>
+            <span>{stat.detail}</span>
+          </div>
         </article>)}
-      </div>
-      <section className="dashboard-note">
-        <div><strong>Platform operations</strong><p className="muted">Use the workspace navigation to review users, communities, reports and administrative activity.</p></div>
-        <span className="note-icon">✦</span>
       </section>
-      {(profiles.error || communities.error || reports.error) && <p role="alert">Some statistics could not be loaded. Check database migrations and permissions.</p>}
+
+      <section className="dashboard-note">
+        <div className="operations-icon" aria-hidden="true">⚑</div>
+        <div className="operations-copy">
+          <strong>Platform operations</strong>
+          <p className="muted">Pearl Unity is running in the development environment. Review platform activity and address reports from the administration workspace.</p>
+        </div>
+        <Link className="operations-link" href="/audit-logs"><span aria-hidden="true">↗</span> View logs</Link>
+      </section>
+
+      {(profiles.error || communities.error || reports.error) && <p role="alert">Some statistics could not be loaded. Check database permissions and connectivity.</p>}
     </main>
   );
 }

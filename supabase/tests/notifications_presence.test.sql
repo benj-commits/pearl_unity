@@ -14,6 +14,8 @@ values ('27000000-0000-4000-8000-000000000001', 'direct', '17000000-0000-4000-80
 insert into public.conversation_members(conversation_id, user_id) values
 ('27000000-0000-4000-8000-000000000001','17000000-0000-4000-8000-000000000001'),
 ('27000000-0000-4000-8000-000000000001','17000000-0000-4000-8000-000000000002') on conflict do nothing;
+-- Seed privileged fixture data with the sender identity expected by the trigger.
+select set_config('request.jwt.claim.sub', '17000000-0000-4000-8000-000000000001', true);
 insert into public.messages(conversation_id, sender_id, body, message_type)
 values ('27000000-0000-4000-8000-000000000001','17000000-0000-4000-8000-000000000001','Hello notification test','text');
 
