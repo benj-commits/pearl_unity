@@ -52,7 +52,9 @@ class _MessagingScreenState extends ConsumerState<MessagingScreen> {
         final result = await ref
             .read(messagingRepositoryProvider)
             .searchPeople(value);
-        if (mounted && request == _request) setState(() => _people = result);
+        if (mounted && request == _request) {
+          setState(() => _people = result);
+        }
       } catch (_) {
         if (mounted && request == _request)
           setState(
@@ -67,7 +69,8 @@ class _MessagingScreenState extends ConsumerState<MessagingScreen> {
 
   Future<void> _refreshConversations() async {
     try {
-      await ref.refresh(conversationsProvider.future);
+      final refreshed = ref.refresh(conversationsProvider.future);
+      await refreshed;
     } catch (_) {
       // The provider exposes the error state in the conversation list.
     }
@@ -82,10 +85,11 @@ class _MessagingScreenState extends ConsumerState<MessagingScreen> {
       ref.invalidate(conversationsProvider);
       await _openConversation(id);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text("Could not start this conversation.")),
         );
+      }
     }
   }
 
