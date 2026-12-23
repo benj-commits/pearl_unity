@@ -11,7 +11,7 @@ class PearlBottomNavigation extends StatelessWidget {
     ('Home', Icons.home_outlined, '/home'),
     ('Chats', Icons.chat_bubble_outline, '/chats'),
     ('Activity', Icons.notifications_none, '/notifications'),
-    ('Profile', Icons.person_outline, '/account-security'),
+    ('Profile', Icons.person_outline, '/profile'),
   ];
 
   @override

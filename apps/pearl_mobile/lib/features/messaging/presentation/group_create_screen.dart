@@ -78,6 +78,33 @@ class _GroupCreateScreenState extends ConsumerState<GroupCreateScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFF5CC),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: const Color(0xFFF0DF9B)),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.groups_rounded, size: 34, color: Color(0xFF171717)),
+                SizedBox(width: 13),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Bring your circle together',
+                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Color(0xFF171717))),
+                      SizedBox(height: 4),
+                      Text('Give your group a name, add a little context and invite people.',
+                        style: TextStyle(fontSize: 12, height: 1.35, color: Color(0xFF514A36))),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
           TextField(controller: _title, maxLength: 80,
             decoration: const InputDecoration(labelText: 'Group name', hintText: 'e.g. Family Circle')),
           const SizedBox(height: 10),

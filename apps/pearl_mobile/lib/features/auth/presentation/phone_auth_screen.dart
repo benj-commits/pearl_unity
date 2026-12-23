@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/widgets/pearl_auth_header.dart';
 import '../domain/phone_number.dart';
 import 'auth_providers.dart';
 
@@ -47,9 +48,11 @@ class _PhoneAuthScreenState extends ConsumerState<PhoneAuthScreen> {
   @override Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Phone identity & recovery')),
     body: ListView(padding: const EdgeInsets.all(24), children: [
-      const Icon(Icons.phone_android, size: 52),
-      const SizedBox(height: 12),
-      const Text('Use your international phone number. SMS delivery depends on your configured Supabase phone provider.'),
+      const PearlAuthHeader(
+        title: 'Phone identity',
+        subtitle: 'Verify your number or recover an existing Pearl Unity account. SMS delivery depends on your configured provider.',
+      ),
+      const SizedBox(height: 22),
       if (!_sent) ...[
         TextField(controller: _phone, keyboardType: TextInputType.phone, autofillHints: const [AutofillHints.telephoneNumber], decoration: const InputDecoration(labelText: 'Phone number (+country code)')),
         const SizedBox(height: 12),

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/widgets/pearl_auth_header.dart';
 import 'auth_error_message.dart';
 import 'auth_providers.dart';
 
@@ -113,6 +114,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     body: ListView(
       padding: const EdgeInsets.all(24),
       children: [
+        const PearlAuthHeader(
+          title: 'Create your account',
+          subtitle: 'Join Pearl Unity and stay connected with the people who matter.',
+        ),
+        const SizedBox(height: 22),
         TextField(
           controller: _email,
           enabled: !_busy && !_confirmationRequired,
