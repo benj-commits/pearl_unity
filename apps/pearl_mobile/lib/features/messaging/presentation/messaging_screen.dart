@@ -47,7 +47,7 @@ class _MessagingScreenState extends ConsumerState {
  _searchDebounce = Timer(const Duration(milliseconds: 350), () async {
  try {
  final result = await ref.read(messagingRepositoryProvider).searchPeople(value);
- if (mounted && request == _searchRequest) setState(() => _people = result);
+ if (mounted && request == _searchRequest) { setState(() => _people = result); }
  } catch (_) {
  if (mounted && request == _searchRequest) {
  setState(() => _searchError = 'Could not search people. Check your connection and try again.');
