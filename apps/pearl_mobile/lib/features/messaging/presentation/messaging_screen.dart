@@ -60,7 +60,8 @@ class _MessagingScreenState extends ConsumerState<MessagingScreen> {
 
   Future<void> _refreshConversations() async {
     try {
-      await ref.refresh(conversationsProvider.future);
+      final refreshed = ref.refresh(conversationsProvider.future);
+      await refreshed;
     } catch (_) {
       // The provider exposes the error state in the conversation list.
     }
