@@ -24,6 +24,25 @@ void main() {
     expect(repository.conversationLoads, greaterThan(1));
   });
 
+  testWidgets(
+    'numeric people searches require seven digits',
+    (tester) async {
+      final repository = _FakeMessagingRepository();
+      final router = _testRouter();
+      addTearDown(router.dispose);
+
+      await _pumpChatList(tester, repository, router);
+      await tester.enterText(find.byType(TextField), '123 456');
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(repository.searchQueries, isEmpty);
+
+      await tester.enterText(find.byType(TextField), '+1 234-567');
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(repository.searchQueries, ['+1 234-567']);
+    },
+  );
+
   testWidgets('creating a direct chat invalidates the conversation list', (tester) async {
     final repository = _FakeMessagingRepository();
     final router = _testRouter();
@@ -93,10 +112,15 @@ class _FakeMessagingRepository extends MessagingRepository {
     ];
   }
 
+  final searchQueries = <String>[];
+
   @override
-  Future<List<Map<String, dynamic>>> searchPeople(String query) async => [
-    {'id': 'sam-id', 'display_name': 'Sam'},
-  ];
+  Future<List<Map<String, dynamic>>> searchPeople(String query) async {
+    searchQueries.add(query);
+    return [
+      {'id': 'sam-id', 'display_name': 'Sam'},
+    ];
+  }
 
   @override
   Future<String> startDirectConversation(String userId) async {
