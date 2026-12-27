@@ -13,6 +13,12 @@ as $$
     and target_user_id is not null
     and target_user_id <> (select auth.uid())
     and pearl_private.current_pearl_session_is_active()
+    and not exists (
+      select 1
+      from public.user_blocks b
+      where (b.blocker_id = (select auth.uid()) and b.blocked_id = target_user_id)
+         or (b.blocker_id = target_user_id and b.blocked_id = (select auth.uid()))
+    )
     and exists (
       select 1
       from public.conversation_members own_membership
