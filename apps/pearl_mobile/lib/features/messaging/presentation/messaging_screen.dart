@@ -56,11 +56,12 @@ class _MessagingScreenState extends ConsumerState<MessagingScreen> {
           setState(() => _people = result);
         }
       } catch (_) {
-        if (mounted && request == _request)
+        if (mounted && request == _request) {
           setState(
             () => _searchError =
                 "Could not search people. Check your connection and try again.",
           );
+        }
       } finally {
         if (mounted && request == _request) setState(() => _searching = false);
       }
