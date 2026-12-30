@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'account_scoped_outbox_store.dart';
+import 'outbox_duplicate_policy.dart';
 import 'offline_cache.dart';
 import '../../../core/session/auth_session_claim.dart';
 
@@ -492,6 +493,7 @@ class MessagingRepository {
           'body': item['body'],
           'message_type': 'text',
         });
+        if (!_isCurrentAccount(userId, sessionId)) break;
         sentClientIds.add(clientId);
       } on SocketException {
         break;
@@ -499,13 +501,30 @@ class MessagingRepository {
         break;
       } on TimeoutException {
         break;
-      } on PostgrestException {
-        // A duplicate response is treated as delivered only when the row is
-        // visible to this still-active account. Never probe under a new session.
-        if (!_isCurrentAccount(userId, sessionId)) break;
-        final existing = await _client.from('messages').select('id')
-            .eq('id', clientId).maybeSingle();
-        if (existing == null) break;
+      } on PostgrestException catch (error) {
+        // Only a primary-key conflict can indicate an idempotent retry. Never
+        // probe under a new session, and never clear a queue item unless the
+        // visible row matches the complete queued message.
+        if (error.code != '23505' || !_isCurrentAccount(userId, sessionId)) break;
+        final existing = await _client
+            .from('messages')
+            .select(
+              'id, conversation_id, sender_id, body, message_type, '
+              'attachment_path, attachment_name, attachment_mime_type, '
+              'attachment_size_bytes, duration_ms, edited_at, deleted_at, deleted_by',
+            )
+            .eq('id', clientId)
+            .maybeSingle();
+        if (!_isCurrentAccount(userId, sessionId) ||
+            !confirmsOutboxDuplicate(
+              postgresCode: error.code,
+              postgresDetails: error.details,
+              senderId: userId,
+              queued: item,
+              existingRow: existing,
+            )) {
+          break;
+        }
         sentClientIds.add(clientId);
       }
     }
@@ -514,7 +533,9 @@ class MessagingRepository {
 
     // Re-read under the per-account update queue so concurrent enqueues and
     // flushes cannot be overwritten by this flush's older snapshot.
+    if (!_isCurrentAccount(userId, sessionId)) return;
     await _outboxStore.updateForUser(userId, (latestRaw) {
+      if (!_isCurrentAccount(userId, sessionId)) return null;
       final latest = latestRaw == null
           ? <Map<String, dynamic>>[]
           : _decodeOutbox(latestRaw);
