@@ -55,6 +55,19 @@ void main() {
     );
   });
 
+  test('rejects non-string database details without coercing them', () {
+    expect(
+      confirmsOutboxDuplicate(
+        postgresCode: '23505',
+        postgresDetails: {'message': idConflict},
+        senderId: senderId,
+        queued: queued,
+        existingRow: existing,
+      ),
+      isFalse,
+    );
+  });
+
   test('rejects other SQL errors even when the row matches', () {
     expect(
       confirmsOutboxDuplicate(
