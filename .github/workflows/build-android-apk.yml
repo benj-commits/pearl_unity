@@ -39,6 +39,37 @@ jobs:
             echo "::error::SUPABASE_URL must use HTTPS."
             exit 1
           fi
+      - name: Validate public Supabase key type
+        env:
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          python3 - <<'PY'
+          import base64
+          import json
+          import os
+          import sys
+
+          key = os.environ.get('SUPABASE_ANON_KEY', '')
+          is_public = key.startswith('sb_publishable_')
+          if key.startswith('sb_secret_'):
+              is_public = False
+          elif not is_public:
+              parts = key.split('.')
+              if len(parts) == 3 and parts[1]:
+                  try:
+                      padding = '=' * (-len(parts[1]) % 4)
+                      payload = json.loads(
+                          base64.urlsafe_b64decode(parts[1] + padding)
+                      )
+                      is_public = isinstance(payload, dict) and payload.get('role') == 'anon'
+                  except (ValueError, json.JSONDecodeError):
+                      is_public = False
+
+          if not is_public:
+              print('::error::Configured Supabase key is not recognized as a public anon/publishable key.')
+              sys.exit(1)
+          print('Configured Supabase key type is public.')
+          PY
       - name: Verify Supabase API access
         run: |
           set -euo pipefail
