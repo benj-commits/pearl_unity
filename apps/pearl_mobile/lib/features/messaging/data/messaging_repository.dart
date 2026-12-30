@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'account_scoped_outbox_store.dart';
+import 'outbox_duplicate_policy.dart';
 import 'offline_cache.dart';
 import '../../../core/session/auth_session_claim.dart';
 
@@ -434,10 +435,6 @@ class MessagingRepository {
     return _decodeOutbox(raw).length;
   }
 
-  Future<void> _saveOutboxFor(String userId, List<Map<String, dynamic>> items) async {
-    await _outboxStore.writeForUser(userId, jsonEncode(items));
-  }
-
   Future<void> _queueMessage(
     String userId,
     String authSessionId,
@@ -448,27 +445,28 @@ class MessagingRepository {
     if (!_isCurrentAccount(userId, authSessionId)) {
       throw StateError('Account changed; the message was not queued under another account.');
     }
-    final raw = await _outboxStore.readForUser(userId);
-    if (!_isCurrentAccount(userId, authSessionId)) {
-      throw StateError('Account or session changed while queueing; the message was not saved.');
-    }
-    final items = raw == null ? <Map<String, dynamic>>[] : _decodeOutbox(raw);
-    if (items.any((item) => item['client_message_id'] == clientId)) return;
-    if (items.length >= 500) {
-      throw StateError('Your offline message queue is full. Connect to the internet to send pending messages.');
-    }
-    items.add({
-      'client_message_id': clientId,
-      'conversation_id': conversationId,
-      'sender_id': userId,
-      'body': body,
-      'message_type': 'text',
-      'queued_at': DateTime.now().toUtc().toIso8601String(),
+    await _outboxStore.updateForUser(userId, (raw) {
+      if (!_isCurrentAccount(userId, authSessionId)) {
+        throw StateError('Account or session changed while queueing; the message was not saved.');
+      }
+      final items = raw == null ? <Map<String, dynamic>>[] : _decodeOutbox(raw);
+      if (items.any((item) => item['client_message_id'] == clientId)) return null;
+      if (items.length >= 500) {
+        throw StateError('Your offline message queue is full. Connect to the internet to send pending messages.');
+      }
+      items.add({
+        'client_message_id': clientId,
+        'conversation_id': conversationId,
+        'sender_id': userId,
+        'body': body,
+        'message_type': 'text',
+        'queued_at': DateTime.now().toUtc().toIso8601String(),
+      });
+      if (!_isCurrentAccount(userId, authSessionId)) {
+        throw StateError('Account or session changed before the message could be saved.');
+      }
+      return jsonEncode(items);
     });
-    if (!_isCurrentAccount(userId, authSessionId)) {
-      throw StateError('Account or session changed before the message could be saved.');
-    }
-    await _saveOutboxFor(userId, items);
   }
 
   Future<void> flushPendingMessages({String? conversationId}) async {
@@ -480,53 +478,72 @@ class MessagingRepository {
       throw StateError('The signed-in account or session changed while opening the offline queue.');
     }
     final items = _decodeOutbox(raw);
-    final remaining = <Map<String, dynamic>>[];
+    final sentClientIds = <String>{};
 
-    for (var index = 0; index < items.length; index++) {
-      final item = items[index];
-      if (conversationId != null && item['conversation_id'] != conversationId) {
-        remaining.add(item);
-        continue;
-      }
-      if (!_isCurrentAccount(userId, sessionId)) {
-        remaining.addAll(items.skip(index));
-        break;
-      }
+    for (final item in items) {
+      if (conversationId != null && item['conversation_id'] != conversationId) continue;
+      if (!_isCurrentAccount(userId, sessionId)) break;
+      final clientId = item['client_message_id'];
+      if (clientId is! String || clientId.isEmpty) break;
       try {
         await _client.from('messages').insert({
-          'id': item['client_message_id'],
+          'id': clientId,
           'conversation_id': item['conversation_id'],
           'sender_id': userId,
           'body': item['body'],
           'message_type': 'text',
         });
+        if (!_isCurrentAccount(userId, sessionId)) break;
+        sentClientIds.add(clientId);
       } on SocketException {
-        remaining.addAll(items.skip(index));
         break;
       } on ClientException {
-        remaining.addAll(items.skip(index));
         break;
       } on TimeoutException {
-        remaining.addAll(items.skip(index));
         break;
-      } on PostgrestException {
-        // Do not retry an authorization failure using a different account.
-        // The lookup is performed only if the original account is still active.
-        if (!_isCurrentAccount(userId, sessionId)) {
-          remaining.addAll(items.skip(index));
+      } on PostgrestException catch (error) {
+        // Only a primary-key conflict can indicate an idempotent retry. Never
+        // probe under a new session, and never clear a queue item unless the
+        // visible row matches the complete queued message.
+        if (error.code != '23505' || !_isCurrentAccount(userId, sessionId)) break;
+        final existing = await _client
+            .from('messages')
+            .select(
+              'id, conversation_id, sender_id, body, message_type, '
+              'attachment_path, attachment_name, attachment_mime_type, '
+              'attachment_size_bytes, duration_ms, edited_at, deleted_at, deleted_by',
+            )
+            .eq('id', clientId)
+            .maybeSingle();
+        if (!_isCurrentAccount(userId, sessionId) ||
+            !confirmsOutboxDuplicate(
+              postgresCode: error.code,
+              postgresDetails: error.details,
+              senderId: userId,
+              queued: item,
+              existingRow: existing,
+            )) {
           break;
         }
-        final existing = await _client.from('messages').select('id')
-            .eq('id', item['client_message_id']).maybeSingle();
-        if (existing == null) {
-          remaining.addAll(items.skip(index));
-          break;
-        }
+        sentClientIds.add(clientId);
       }
     }
 
-    // Always write back to the captured account's key, never the new account's key.
-    await _saveOutboxFor(userId, remaining);
+    if (sentClientIds.isEmpty) return;
+
+    // Re-read under the per-account update queue so concurrent enqueues and
+    // flushes cannot be overwritten by this flush's older snapshot.
+    if (!_isCurrentAccount(userId, sessionId)) return;
+    await _outboxStore.updateForUser(userId, (latestRaw) {
+      if (!_isCurrentAccount(userId, sessionId)) return null;
+      final latest = latestRaw == null
+          ? <Map<String, dynamic>>[]
+          : _decodeOutbox(latestRaw);
+      final remaining = latest
+          .where((item) => !sentClientIds.contains(item['client_message_id']))
+          .toList();
+      return jsonEncode(remaining);
+    });
   }
 
   Future<void> sendMessage({required String conversationId, required String body}) async {
